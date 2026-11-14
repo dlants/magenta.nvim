@@ -18,6 +18,7 @@ import {
   MockAnthropicClient,
   type MockStream,
 } from "../providers/mock-anthropic-client.ts";
+import type { ModelPrice } from "../providers/pricing.ts";
 import { createSystemPrompt } from "../providers/system-prompt.ts";
 import {
   DEFAULT_SANDBOX_CONFIG,
@@ -202,6 +203,7 @@ export class TestSessionHost implements SessionHost {
   readonly mcp: MCPToolManager;
   readonly luaExecutor: LuaExecutor | undefined;
   readonly sandbox = new MockSandboxManager();
+  pricing: Record<string, ModelPrice> | undefined;
   /** Undefined when threads get the raw fakes (no `sandbox` option). */
   readonly sandboxConfig: SandboxConfig | undefined;
 
@@ -233,6 +235,9 @@ export class TestSessionHost implements SessionHost {
     };
   }
 
+  getPricing(): Record<string, ModelPrice> | undefined {
+    return this.pricing;
+  }
   /** Mirrors `createLocalEnvironment`: session-owned approvals and bypass. */
   private sandboxed(
     threadId: ThreadId,

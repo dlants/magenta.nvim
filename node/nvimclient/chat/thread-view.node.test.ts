@@ -15,10 +15,16 @@ function renderStatusToString(
         }
       : state;
   return renderToString(
-    renderStatus(loopState, undefined, undefined, undefined, () => {}),
+    renderStatus(loopState, undefined, NO_SPEND, undefined, () => {}),
   );
 }
 
+const EMPTY_SUMMARY = {
+  usd: 0,
+  unpricedTokens: 0,
+  usage: { inputTokens: 0, outputTokens: 0 },
+};
+const NO_SPEND = { own: EMPTY_SUMMARY, total: EMPTY_SUMMARY };
 describe("thread-view renderStatus streaming", () => {
   it("shows no waiting timer when last event was recent", async () => {
     const now = Date.now();
@@ -106,4 +112,5 @@ it("renders spend with own cost and unpriced marker", () => {
   expect(
     renderSpend({ own, total: { usd: 1.234, unpricedTokens: 3, usage } }),
   ).toBe("~$1.23+? (this thread ~$0.50)");
+  expect(renderSpend(NO_SPEND)).toBe("");
 });

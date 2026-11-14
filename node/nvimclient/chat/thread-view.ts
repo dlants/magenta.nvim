@@ -113,7 +113,7 @@ export function renderYield(yielded: Pick<YieldState, "value">): string {
 export const renderStatus = (
   loopState: ProtocolRunState,
   latestUsage: Usage | undefined,
-  spend: ProtocolThreadState["spend"] | undefined,
+  spend: ProtocolThreadState["spend"],
   compaction: RunningCompaction | undefined,
   requestTick: () => void,
 ): VDOMNode => {
@@ -123,7 +123,7 @@ export const renderStatus = (
     compaction,
     requestTick,
   );
-  const spendView = spend ? renderSpend(spend) : "";
+  const spendView = renderSpend(spend);
   return spendView ? d`${status} ${spendView}` : status;
 };
 export function renderSpend(spend: ProtocolThreadState["spend"]): string {

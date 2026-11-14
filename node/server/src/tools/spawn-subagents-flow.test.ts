@@ -472,6 +472,27 @@ it("includes own and subtree spend in protocol thread state", () =>
     );
   }));
 
+it("prices spend with host pricing overrides", () =>
+  withHarness({}, async (h) => {
+    h.host.pricing = {
+      "claude-3-5-sonnet": { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 },
+    };
+    const { thread } = await h.createRoot();
+    void h.send(thread, "Hi");
+    (await h.nextStream()).respond({
+      stopReason: "end_turn",
+      text: "Hello.",
+      toolRequests: [],
+      usage: { inputTokens: 100, outputTokens: 50 },
+    });
+    await pollUntil(() => {
+      if (thread.state.type !== "idle") throw new Error("not idle");
+    });
+    const { own } = threadState(thread, undefined, h.session).spend;
+    expect(own.usd).toBeGreaterThan(0);
+    expect(own.unpricedTokens).toBe(0);
+  }));
+
 it("notifies ancestors only when a descendant's spend changes", () =>
   withHarness({}, async (h) => {
     const { thread } = await h.createRoot();

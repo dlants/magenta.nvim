@@ -124,7 +124,7 @@ export interface SessionHost {
   /** Looks the name up in the current options. */
   getProfile(name: string): ProviderProfile | undefined;
   getDefaultProfile(): ProviderProfile;
-  getPricing?(): Record<string, ModelPrice> | undefined;
+  getPricing(): Record<string, ModelPrice> | undefined;
   getAgents?(): AgentsMap;
   getProvider?(profile: ProviderProfile): Provider;
   /** `abort` only interrupts: a preparation that has already acquired
@@ -346,7 +346,7 @@ export class Session extends Emitter<SessionEvents> implements ThreadManager {
 
   /** Own spend plus deleted and live descendants' spend. */
   getPricing(): Record<string, ModelPrice> | undefined {
-    return this.host.getPricing?.();
+    return this.host.getPricing();
   }
   getSubtreeSpend(id: ThreadId): Spend {
     const children = this.buildChildrenMap();
