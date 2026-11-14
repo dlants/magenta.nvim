@@ -21,6 +21,7 @@ import {
   type ProtocolThreadState,
   type ProviderToolSpec,
   renderPending,
+  type SpendSummary,
   type ThreadId,
   type ToolRequestId,
   type YieldState,
@@ -110,6 +111,31 @@ export function renderYield(yielded: Pick<YieldState, "value">): string {
 }
 
 export const renderStatus = (
+  loopState: ProtocolRunState,
+  latestUsage: Usage | undefined,
+  spend: ProtocolThreadState["spend"] | undefined,
+  compaction: RunningCompaction | undefined,
+  requestTick: () => void,
+): VDOMNode => {
+  const status = renderStatusLine(
+    loopState,
+    latestUsage,
+    compaction,
+    requestTick,
+  );
+  const spendView = spend ? renderSpend(spend) : "";
+  return spendView ? d`${status} ${spendView}` : status;
+};
+export function renderSpend(spend: ProtocolThreadState["spend"]): string {
+  const { own, total } = spend;
+  if (total.usd === 0 && total.unpricedTokens === 0) return "";
+  const fmt = (s: SpendSummary) =>
+    `~$${s.usd.toFixed(2)}${s.unpricedTokens > 0 ? "+?" : ""}`;
+  const totalStr = fmt(total);
+  const ownStr = fmt(own);
+  return totalStr === ownStr ? totalStr : `${totalStr} (this thread ${ownStr})`;
+}
+const renderStatusLine = (
   loopState: ProtocolRunState,
   latestUsage: Usage | undefined,
   compaction: RunningCompaction | undefined,
@@ -533,6 +559,7 @@ ${contextFilesView(contextFilesData(thread), contextViewCtx(thread), {
   const statusView = renderStatus(
     loopState,
     state.latestUsage,
+    state.spend,
     runningCompaction(thread),
     thread.requestAnimationTick,
   );

@@ -294,6 +294,7 @@ export {
   type SessionThread,
   type ThreadPreparation,
 } from "./session.ts";
+export type { Spend, SpendSummary } from "./spend.ts";
 export { CommandRegistry } from "./submission/commands/registry.ts";
 export type {
   Command,

@@ -2,6 +2,7 @@ import path from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 import { expect, it } from "vitest";
 import { type AgentsMap, loadAgents } from "../agents/agents.ts";
+import { threadState } from "../protocol/state.ts";
 import type { MockStream } from "../providers/mock-anthropic-client.ts";
 import { type Harness, withHarness } from "../test/harness.ts";
 import { noopLogger } from "../test-helpers.ts";
@@ -433,6 +434,42 @@ it("rolls subagent spend into the parent's subtree total, also after deletion", 
     expect(total.byModel[model]?.inputTokens).toBe(ownInput + 100);
     h.session.deleteThread(child.id);
     expect(h.session.getSubtreeSpend(thread.id)).toEqual(total);
+  }));
+
+it("includes own and subtree spend in protocol thread state", () =>
+  withHarness({}, async (h) => {
+    const { thread } = await h.createRoot();
+    void h.send(thread, "Spawn a subagent.");
+    spawn(await h.nextStream(), "spawn-1", [{ prompt: "Do the task" }]);
+    const stream = await h.streamWithText("Do the task");
+    const child = childThread(h, thread);
+    const before = threadState(thread, undefined, h.session).spend;
+    expect(before.total.usage).toEqual(before.own.usage);
+    stream.respond({
+      stopReason: "tool_use",
+      text: "Done.",
+      toolRequests: [
+        {
+          status: "ok",
+          value: {
+            id: "yield-1" as ToolRequestId,
+            toolName: "yield_to_parent" as ToolName,
+            input: { result: "ok" },
+          },
+        },
+      ],
+      usage: { inputTokens: 100, outputTokens: 50 },
+    });
+    await pollUntil(() => {
+      if (!child.yielded) throw new Error("not yielded yet");
+    });
+    const after = threadState(thread, undefined, h.session).spend;
+    expect(after.total.usage.inputTokens).toBe(
+      after.own.usage.inputTokens + 100,
+    );
+    expect(after.total.usage.outputTokens).toBe(
+      after.own.usage.outputTokens + 50,
+    );
   }));
 
 it("notifies ancestors only when a descendant's spend changes", () =>

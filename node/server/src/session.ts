@@ -23,6 +23,7 @@ import type { ThreadCompactor } from "./compaction/compactor.ts";
 import { Emitter } from "./emitter.ts";
 import type { ClientEffectHandler } from "./protocol/client.ts";
 import type { ProviderProfile } from "./provider-options.ts";
+import type { ModelPrice } from "./providers/pricing.ts";
 import type {
   AgentInput,
   NativeMessageIdx,
@@ -123,6 +124,7 @@ export interface SessionHost {
   /** Looks the name up in the current options. */
   getProfile(name: string): ProviderProfile | undefined;
   getDefaultProfile(): ProviderProfile;
+  getPricing?(): Record<string, ModelPrice> | undefined;
   getAgents?(): AgentsMap;
   getProvider?(profile: ProviderProfile): Provider;
   /** `abort` only interrupts: a preparation that has already acquired
@@ -343,6 +345,9 @@ export class Session extends Emitter<SessionEvents> implements ThreadManager {
   }
 
   /** Own spend plus deleted and live descendants' spend. */
+  getPricing(): Record<string, ModelPrice> | undefined {
+    return this.host.getPricing?.();
+  }
   getSubtreeSpend(id: ThreadId): Spend {
     const children = this.buildChildrenMap();
     const visit = (target: ThreadId): Spend => {

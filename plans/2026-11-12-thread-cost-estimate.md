@@ -73,4 +73,6 @@ export function summarizeSpend(spend: Spend, overrides?: Record<string, ModelPri
 ## protocol + view
 - Goal: `spend` in `ProtocolThreadState`, rendered in thread-view status.
 - Tests: protocol state includes spend and updates when a child completes a request; a tier C render test only if an existing thread-view test pattern makes it cheap.
-- Status: Not implemented.
+- Status: Done. `ProtocolThreadState.spend: { own, total }` (`protocol/state.ts`) from `summarizeSpend(thread.spend | session.getSubtreeSpend(id), session.getPricing())`. Pricing overrides flow via optional `SessionHost.getPricing?()` (implemented by `ServerSessionHost` from `ServerHostOptions.pricing`); `Session.getPricing()` forwards it. `SpendSummary`/`Spend` exported from the server barrel. View: `renderStatus` now takes `spend` and appends `renderSpend(spend)` (`thread-view.ts`) to every status line: `~$X.XX`, `+?` if unpriced tokens, `(this thread ~$Y.YY)` when the formatted totals differ; nothing when there's no usage at all.
+- Decisions: the ancestor republish already comes from stage 3's `"changed"` emits. Mock-provider model is unpriced, so 3 `thread.test.ts` snapshots now end with `~$0.00+?` (patched by hand; the snap file also has 7 pre-existing obsolete entries left untouched).
+- Tests: `spawn-subagents-flow.test.ts` "includes own and subtree spend in protocol thread state"; `thread-view.node.test.ts` "renders spend with own cost and unpriced marker".

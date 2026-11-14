@@ -1,7 +1,7 @@
 import type { ProtocolActivity, ProtocolRunState } from "@magenta/server";
 import { describe, expect, it } from "vitest";
 import { renderToString } from "../tea/view.ts";
-import { renderStatus } from "./thread-view.ts";
+import { renderSpend, renderStatus } from "./thread-view.ts";
 
 function renderStatusToString(
   state: ProtocolRunState | Extract<ProtocolActivity, { type: "streaming" }>,
@@ -15,7 +15,7 @@ function renderStatusToString(
         }
       : state;
   return renderToString(
-    renderStatus(loopState, undefined, undefined, () => {}),
+    renderStatus(loopState, undefined, undefined, undefined, () => {}),
   );
 }
 
@@ -97,4 +97,13 @@ describe("thread-view renderStatus streaming", () => {
     });
     expect(text).toContain("Stopped (end_turn)");
   });
+});
+
+it("renders spend with own cost and unpriced marker", () => {
+  const usage = { inputTokens: 1, outputTokens: 1 };
+  const own = { usd: 0.5, unpricedTokens: 0, usage };
+  expect(renderSpend({ own, total: own })).toBe("~$0.50");
+  expect(
+    renderSpend({ own, total: { usd: 1.234, unpricedTokens: 3, usage } }),
+  ).toBe("~$1.23+? (this thread ~$0.50)");
 });

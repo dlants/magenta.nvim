@@ -32,6 +32,7 @@ import type {
   ScriptThreadResult,
 } from "../scripts/script-manager.ts";
 import type { ProfileSelection, Session, SessionId } from "../session.ts";
+import { type SpendSummary, summarizeSpend } from "../spend.ts";
 import type { Queues } from "../submission/mailbox.ts";
 import type { FileStat, FileUpdates } from "../supervisors/file-supervisor.ts";
 import type { WatchedResourceView } from "../supervisors/watch-supervisor.ts";
@@ -111,6 +112,7 @@ export type ProtocolThreadState = {
   tools: Readonly<Record<ToolRequestId, ToolState>>;
   queued: Queues;
   latestUsage?: Usage;
+  spend: { own: SpendSummary; total: SpendSummary };
   systemPrompt: SystemPrompt;
   lastStopTokenCount: number;
   toolSpecs: ReadonlyArray<ProviderToolSpec>;
@@ -316,6 +318,13 @@ export function threadState(
     tools: toolStates(thread),
     queued: thread.queued,
     ...(thread.latestUsage ? { latestUsage: thread.latestUsage } : {}),
+    spend: {
+      own: summarizeSpend(thread.spend, session.getPricing()),
+      total: summarizeSpend(
+        session.getSubtreeSpend(thread.id),
+        session.getPricing(),
+      ),
+    },
     systemPrompt: thread.systemPrompt,
     lastStopTokenCount: thread.getLastStopTokenCount(),
     toolSpecs: thread.toolSpecs,

@@ -27,6 +27,7 @@ import type {
   ClientNotification,
 } from "./protocol/client.ts";
 import type { ProviderOptions, ProviderProfile } from "./provider-options.ts";
+import type { ModelPrice } from "./providers/pricing.ts";
 import { getProvider } from "./providers/provider.ts";
 import type { Provider } from "./providers/provider-types.ts";
 import {
@@ -69,6 +70,7 @@ export type ServerHostOptions = ProviderOptions & {
   autoCompactPrompt: string;
   mcpServers: MCPServersConfig;
   customCommands: CustomCommand[];
+  pricing?: Record<string, ModelPrice>;
 };
 
 export type ServerSessionHostContext = {
@@ -208,6 +210,9 @@ export class ServerSessionHost implements SessionHost {
 
   getProfile(name: string): ProviderProfile | undefined {
     return this.context.getOptions().profiles.find((p) => p.name === name);
+  }
+  getPricing(): Record<string, ModelPrice> | undefined {
+    return this.context.getOptions().pricing;
   }
   getDefaultProfile(): ProviderProfile {
     const { profiles, activeProfile } = this.context.getOptions();
