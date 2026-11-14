@@ -51,6 +51,7 @@ export function summarizeSpend(spend: Spend, overrides?: Record<string, ModelPri
 - Tests: known model prices a Usage correctly incl. cache read/write; bedrock-style id resolves; override replaces default; unknown model counts as unpriced.
 - Status: Done. `providers/pricing.ts`, `spend.ts` (+ `EMPTY_SPEND`), `spend.test.ts`; `ServerOptions.pricing?` parsed by `parsePricing` in `config/options.ts` (user options only, invalid entries warned and skipped).
 - Decisions: model ids normalized (lowercase, `.`→`-`) and matched by longest contained key; overrides checked before defaults. `usageCost` assumes `inputTokens` excludes cache tokens (anthropic semantics); stage 2 must verify openai usage (where `cacheHits` may be included in input) and subtract if needed. Default prices are approximate list prices.
+- Review fixes: `isModelPrice` type guard in `config/options.ts` (no casts); tests for longest-key match (opus-4-5 vs opus-4, gpt-5-mini vs gpt-5), override precedence over a longer default key, non-object `pricing` warning. Deferred: branded `ModelId`/`ModelIdPattern` keys (low value for now); encoding the inputTokens-excludes-cache semantics — stage 2 should normalize openai usage at the provider boundary (subtract cached tokens from `inputTokens` in `openai-inference.ts`) so `Usage` always has anthropic semantics, and update the `usageCost` comment accordingly.
 - Note: `thread-compact-view.test.ts` and `watched-resources.test.ts` (nvim project) already fail on HEAD 9bd164e; unrelated to this stage.
 
 ## per-thread spend

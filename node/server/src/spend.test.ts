@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { parseOptions } from "./config/options.ts";
 import { findModelPrice, usageCost } from "./providers/pricing.ts";
 import { addUsage, EMPTY_SPEND, mergeSpend, summarizeSpend } from "./spend.ts";
@@ -29,6 +29,24 @@ describe("pricing", () => {
     ).toEqual(override);
   });
 
+  it("longest matching key wins", () => {
+    expect(findModelPrice("claude-opus-4-5-20251101")?.input).toBe(5);
+    expect(findModelPrice("claude-opus-4-1")?.input).toBe(15);
+    expect(findModelPrice("gpt-5-mini")?.input).toBe(0.25);
+    expect(findModelPrice("gpt-5-2025")?.input).toBe(1.25);
+  });
+  it("override beats a longer default key", () => {
+    const override = { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 };
+    expect(
+      findModelPrice("claude-opus-4-5", { "claude-opus-4": override }),
+    ).toEqual(override);
+  });
+  it("non-object pricing option warns and yields empty", () => {
+    const warn = vi.fn();
+    const options = parseOptions({ pricing: [] }, { warn, error: () => {} });
+    expect(options.pricing).toEqual({});
+    expect(warn).toHaveBeenCalled();
+  });
   it("parses pricing option", () => {
     const options = parseOptions(
       {

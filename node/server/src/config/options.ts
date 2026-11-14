@@ -141,6 +141,16 @@ export type ServerOptions = {
   pricing?: Record<string, ModelPrice>;
 };
 // Reusable parsing helpers
+function isModelPrice(value: unknown): value is ModelPrice {
+  if (typeof value !== "object" || value === null) return false;
+  const fields: Partial<Record<keyof ModelPrice, unknown>> = value;
+  return (
+    typeof fields.input === "number" &&
+    typeof fields.output === "number" &&
+    typeof fields.cacheRead === "number" &&
+    typeof fields.cacheWrite === "number"
+  );
+}
 function parsePricing(
   input: unknown,
   logger?: { warn: (msg: string) => void },
@@ -151,23 +161,17 @@ function parsePricing(
     return result;
   }
   for (const [model, value] of Object.entries(input)) {
-    const v = value as Record<string, unknown> | null;
-    const fields = ["input", "output", "cacheRead", "cacheWrite"] as const;
-    if (
-      typeof v !== "object" ||
-      v === null ||
-      !fields.every((f) => typeof v[f] === "number")
-    ) {
+    if (!isModelPrice(value)) {
       logger?.warn(
         `Skipping invalid pricing entry ${model}: expected numeric input, output, cacheRead, cacheWrite`,
       );
       continue;
     }
     result[model] = {
-      input: v.input as number,
-      output: v.output as number,
-      cacheRead: v.cacheRead as number,
-      cacheWrite: v.cacheWrite as number,
+      input: value.input,
+      output: value.output,
+      cacheRead: value.cacheRead,
+      cacheWrite: value.cacheWrite,
     };
   }
   return result;

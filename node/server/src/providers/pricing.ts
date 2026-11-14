@@ -8,7 +8,7 @@ export type ModelPrice = {
   cacheWrite: number;
 };
 
-// Ordered most-specific first: the first key contained in the normalized id wins.
+// The longest key contained in the normalized id wins, so order does not matter.
 // Approximate list prices; users can override via the `pricing` option.
 const DEFAULT_PRICES: [string, ModelPrice][] = [
   [
