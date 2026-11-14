@@ -65,6 +65,9 @@ export function summarizeSpend(spend: Spend, overrides?: Record<string, ModelPri
 ## subtree roll-up in Session
 - Goal: `getSubtreeSpend`, retired spend on deletion, ancestor notifications.
 - Tests: subagent usage appears in parent total; compact children's cost is in parent total after they're deleted; deleting a finished subagent keeps the total.
+- Status: Done. `Session.getSubtreeSpend(id)` (`session.ts`) = `retiredSpend[id]` + own `thread.spend` + live children recursively. `deleteThread` (children deleted first, recursively) folds the deleted thread's subtree spend into the parent's `retiredSpend` before removing the record. In the per-thread `onUpdate` callback, Session compares `thread.spend` by reference (`lastSeenSpend`; `addUsage` returns a new object) and on change emits `"changed"` for each ancestor id, so ancestor thread topics republish only on spend changes, not every streaming update.
+- Decisions: compact children are not deleted by the compactor after a run in the current code (they persist as `parentThreadId` children), so they're counted as live children; deletion still folds them. Forks are not children (`origin`, not `parentThreadId`), so their spend is not rolled into the source.
+- Tests: `spawn-subagents-flow.test.ts` "rolls subagent spend into the parent's subtree total, also after deletion"; `thread-compact-flow.test.ts` "keeps compact children's spend in the parent total after they are deleted".
 
 ## protocol + view
 - Goal: `spend` in `ProtocolThreadState`, rendered in thread-view status.

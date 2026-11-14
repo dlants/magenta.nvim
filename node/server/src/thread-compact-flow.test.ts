@@ -726,3 +726,26 @@ it("sums spend over every request of a tool loop", () =>
       cacheMisses: 0,
     });
   }));
+it("keeps compact children's spend in the parent total after they are deleted", () =>
+  withHarness({}, async (h) => {
+    const { id, thread } = await h.createRoot();
+    await exchange(h, thread, "hi", "hello");
+    const done = h.send(thread, "@compact");
+    await waitCompacting(h, id);
+    const chunk = await h.nextStream();
+    writeSummary(chunk, "Counting.");
+    yieldChunk(await h.nextStream());
+    (await h.nextStream()).respond({
+      stopReason: "end_turn",
+      text: "Ready",
+      toolRequests: [],
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+    await done;
+    const [record] = finishedRuns(h, id);
+    if (record?.type !== "done") throw new Error("expected a completed run");
+    const total = h.session.getSubtreeSpend(id);
+    expect(total).not.toEqual(thread.spend);
+    for (const chunkId of record.threadIds) h.session.deleteThread(chunkId);
+    expect(h.session.getSubtreeSpend(id)).toEqual(total);
+  }));

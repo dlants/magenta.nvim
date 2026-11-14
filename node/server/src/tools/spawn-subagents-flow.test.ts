@@ -403,3 +403,34 @@ it("bypassing the root's sandbox auto-approves a subagent's pending approval", (
       expect(h.session.getPendingApprovals(child.id).size).toBe(0);
     },
   ));
+it("rolls subagent spend into the parent's subtree total, also after deletion", () =>
+  withHarness({}, async (h) => {
+    const { thread } = await h.createRoot();
+    const model = h.host.profile.model;
+    void h.send(thread, "Spawn a subagent.");
+    spawn(await h.nextStream(), "spawn-1", [{ prompt: "Do the task" }]);
+    (await h.streamWithText("Do the task")).respond({
+      stopReason: "tool_use",
+      text: "Done.",
+      toolRequests: [
+        {
+          status: "ok",
+          value: {
+            id: "yield-1" as ToolRequestId,
+            toolName: "yield_to_parent" as ToolName,
+            input: { result: "ok" },
+          },
+        },
+      ],
+      usage: { inputTokens: 100, outputTokens: 50 },
+    });
+    const child = childThread(h, thread);
+    await pollUntil(() => {
+      if (!child.yielded) throw new Error("not yielded yet");
+    });
+    const ownInput = thread.spend.byModel[model]?.inputTokens ?? 0;
+    const total = h.session.getSubtreeSpend(thread.id);
+    expect(total.byModel[model]?.inputTokens).toBe(ownInput + 100);
+    h.session.deleteThread(child.id);
+    expect(h.session.getSubtreeSpend(thread.id)).toEqual(total);
+  }));

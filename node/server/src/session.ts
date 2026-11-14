@@ -30,6 +30,7 @@ import type {
 } from "./providers/provider-types.ts";
 import { buildReflectSeed } from "./reflect/seed.ts";
 import type { ScriptSandboxRoot } from "./scripts/script-manager.ts";
+import { EMPTY_SPEND, mergeSpend, type Spend } from "./spend.ts";
 import type { EnvironmentConfig, Thread, ThreadCallbacks } from "./thread.ts";
 import { ABORTED, type Aborted, type ThreadOutcome } from "./thread-api.ts";
 import {
@@ -196,6 +197,10 @@ export class Session extends Emitter<SessionEvents> implements ThreadManager {
   /** Retained for known ids (including deleted ones) until disposal, so a late
    * `awaitThreadResult` settles instead of hanging. */
   private results = new Map<ThreadId, Defer<ThreadOutcome>>();
+  /** Subtree spend of deleted descendants, folded in so deletion never lowers
+   * an ancestor's total. */
+  private retiredSpend = new Map<ThreadId, Spend>();
+  private lastSeenSpend = new Map<ThreadId, Spend>();
   private pending = new Map<ThreadId, PendingCreation>();
   private releases = new Map<ThreadId, () => Promise<void>>();
   private cleanup = new Set<Promise<unknown>>();
@@ -335,6 +340,23 @@ export class Session extends Emitter<SessionEvents> implements ThreadManager {
       }
     }
     return derived;
+  }
+
+  /** Own spend plus deleted and live descendants' spend. */
+  getSubtreeSpend(id: ThreadId): Spend {
+    const children = this.buildChildrenMap();
+    const visit = (target: ThreadId): Spend => {
+      const record = this.records.get(target);
+      let spend = this.retiredSpend.get(target) ?? EMPTY_SPEND;
+      if (record?.state === "initialized") {
+        spend = mergeSpend(spend, record.thread.spend);
+      }
+      for (const child of children.get(target) ?? []) {
+        spend = mergeSpend(spend, visit(child));
+      }
+      return spend;
+    };
+    return visit(id);
   }
 
   getRootAncestorId(id: ThreadId): ThreadId {
@@ -697,6 +719,16 @@ The title must be a single line (no newlines) and a few words long (ideally arou
           if (!current() || !entry) return;
           entry.lastActivityTime = Date.now();
           this.emit("changed", id);
+          if (entry.state !== "initialized") return;
+          const spend = entry.thread.spend;
+          if (this.lastSeenSpend.get(id) === spend) return;
+          this.lastSeenSpend.set(id, spend);
+          // Ancestors' totals include this thread's spend.
+          let ancestor = entry.parentThreadId;
+          while (ancestor) {
+            this.emit("changed", ancestor);
+            ancestor = this.records.get(ancestor)?.parentThreadId;
+          }
         },
       };
 
@@ -972,6 +1004,17 @@ The title must be a single line (no newlines) and a few words long (ideally arou
     this.rejectAll(id);
     this.approvals.delete(id);
     this.sandboxed.delete(id);
+    if (record.parentThreadId && this.records.has(record.parentThreadId)) {
+      this.retiredSpend.set(
+        record.parentThreadId,
+        mergeSpend(
+          this.retiredSpend.get(record.parentThreadId) ?? EMPTY_SPEND,
+          this.getSubtreeSpend(id),
+        ),
+      );
+    }
+    this.retiredSpend.delete(id);
+    this.lastSeenSpend.delete(id);
     this.sandboxRoots.delete(id);
     this.records.delete(id);
     this.results
