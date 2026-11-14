@@ -693,3 +693,36 @@ it("accumulates spend across turns and keeps it through compaction", () =>
       outputTokens: 7,
     });
   }));
+it("sums spend over every request of a tool loop", () =>
+  withHarness({ files: { "/project/a.md": "a" } }, async (h) => {
+    const { thread } = await h.createRoot();
+    const done = h.send(thread, "read a");
+    (await h.nextStream()).respond({
+      stopReason: "tool_use",
+      text: "reading",
+      toolRequests: [
+        {
+          status: "ok",
+          value: {
+            id: "tool_1" as ToolRequestId,
+            toolName: "get_files" as ToolName,
+            input: { files: [{ filePath: "/project/a.md" }] },
+          },
+        },
+      ],
+      usage: { inputTokens: 10, outputTokens: 4 },
+    });
+    (await h.nextStream()).respond({
+      stopReason: "end_turn",
+      text: "done",
+      toolRequests: [],
+      usage: { inputTokens: 7, outputTokens: 2, cacheHits: 1 },
+    });
+    await done;
+    expect(thread.spend.byModel[h.host.profile.model]).toEqual({
+      inputTokens: 17,
+      outputTokens: 6,
+      cacheHits: 1,
+      cacheMisses: 0,
+    });
+  }));

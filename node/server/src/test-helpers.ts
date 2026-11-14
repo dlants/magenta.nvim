@@ -344,6 +344,7 @@ export function createAgentWithMock(
 /** What every test agent can vary, whichever provider backs it. */
 type TestAgentOpts = {
   onUpdate?: () => void;
+  onUsage?: ToolLoopDeps["onUsage"];
   onBeforeRequest?: ToolLoopDeps["onBeforeRequest"];
   checkBudget?: ToolLoopDeps["checkBudget"];
   onToolResults?: ToolLoopDeps["onToolResults"];
@@ -423,6 +424,7 @@ function buildTestAgent(
       })),
     onToolResults: opts.onToolResults ?? (() => undefined),
     onUpdate: opts.onUpdate ?? (() => {}),
+    ...(opts.onUsage ? { onUsage: opts.onUsage } : {}),
   });
   return { agent };
 }

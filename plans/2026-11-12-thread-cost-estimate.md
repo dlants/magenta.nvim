@@ -52,7 +52,7 @@ export function summarizeSpend(spend: Spend, overrides?: Record<string, ModelPri
 - Status: Done. `providers/pricing.ts`, `spend.ts` (+ `EMPTY_SPEND`), `spend.test.ts`; `ServerOptions.pricing?` parsed by `parsePricing` in `config/options.ts` (user options only, invalid entries warned and skipped).
 - Decisions: model ids normalized (lowercase, `.`→`-`) and matched by longest contained key; overrides checked before defaults. `usageCost` assumes `inputTokens` excludes cache tokens (anthropic semantics); stage 2 must verify openai usage (where `cacheHits` may be included in input) and subtract if needed. Default prices are approximate list prices.
 - Review fixes: `isModelPrice` type guard in `config/options.ts` (no casts); tests for longest-key match (opus-4-5 vs opus-4, gpt-5-mini vs gpt-5), override precedence over a longer default key, non-object `pricing` warning. Deferred: branded `ModelId`/`ModelIdPattern` keys (low value for now); encoding the inputTokens-excludes-cache semantics — stage 2 should normalize openai usage at the provider boundary (subtract cached tokens from `inputTokens` in `openai-inference.ts`) so `Usage` always has anthropic semantics, and update the `usageCost` comment accordingly.
-- Note: `thread-compact-view.test.ts` and `watched-resources.test.ts` (nvim project) already fail on HEAD 9bd164e; unrelated to this stage.
+- Note: `thread-compact-view.test.ts` and `watched-resources.test.ts` (nvim project) failed on HEAD 9bd164e from stale render expectations; fixed during stage 2 review by updating the expected strings (`  compact 1/1:`, `gh: … [ tracked`).
 
 ## per-thread spend
 - Goal: `onUsage` from ThreadCore, accumulation on Thread, fork copy.
@@ -60,6 +60,7 @@ export function summarizeSpend(spend: Spend, overrides?: Record<string, ModelPri
 - Status: Done. New `StreamEvent` variant `{ type: "usage" }` emitted by both managers exactly where `latestUsage` is set (once per completed request); `runToolLoop` forwards it via `ToolLoopDeps.onUsage` (handled before the streaming-activity guard); ThreadCore calls `ThreadCoreCallbacks.onUsage(profile.model, usage)`; `Thread.spend` accumulates only for the current core and calls `handleUpdate`. Forks copy `source.spend`; rewinds/compaction keep it.
 - Decisions: OpenAI normalization already existed in `usageFromResponse` (`providers/openai.ts`, subtracts cached tokens), so no change in `openai-inference.ts`. Compact children's spend is on their own Thread (fast model) and is not yet rolled up into the parent — stage 3. `forceToolUse` calls (titles) are not counted.
 - Tests: `thread-compact-flow.test.ts` "accumulates spend across turns and keeps it through compaction"; `fork-flow.test.ts` "fork starts with the source thread's spend".
+- Review fixes: added "sums spend over every request of a tool loop" (tool_use request + follow-up, `thread-compact-flow.test.ts`); OpenAI usage emission asserted in `openai-inference.test.ts` via new `onUsage` option on the test agent (`test-helpers.ts`). Deferred: no test for the stale-core guard in `Thread` `onUsage` (needs a retired core reporting late usage; low priority).
 
 ## subtree roll-up in Session
 - Goal: `getSubtreeSpend`, retired spend on deletion, ancestor notifications.

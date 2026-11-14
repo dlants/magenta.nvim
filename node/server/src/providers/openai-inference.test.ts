@@ -26,6 +26,7 @@ import type {
   ProviderToolSpec,
   RequestedTool,
   ToolResults,
+  Usage,
 } from "./provider-types.ts";
 
 const spec: ProviderToolSpec = {
@@ -83,6 +84,7 @@ function setup(
     client?: MockOpenAIClient;
   } = {},
 ) {
+  const usages: Usage[] = [];
   const calls: RequestedTool[][] = [];
   const state = { updates: 0 };
   const executeTools: ToolExecutor = (requests, publishTools) => {
@@ -103,9 +105,12 @@ function setup(
     onUpdate: () => {
       state.updates++;
     },
+    onUsage: (usage) => {
+      usages.push(usage);
+    },
     openaiOptions: { includeWebSearch: options.includeWebSearch ?? false },
   });
-  return { client, agent, calls, state };
+  return { client, agent, calls, state, usages };
 }
 
 /** Start a turn and wait for the request it issues. `awaitStream` would hand

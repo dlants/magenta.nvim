@@ -54,7 +54,7 @@ it("renders watched resource summary/details, deliveries and untracks", async ()
       text: "done",
       toolRequests: [],
     });
-    await driver.assertDisplayBufferContains(`gh: ${KEY} tracked`);
+    await driver.assertDisplayBufferContains(`gh: ${KEY} [ tracked`);
 
     await driver.triggerDisplayBufferKeyOnContent(
       `- \uf06e \uf111 gh [active]: ${KEY}`,

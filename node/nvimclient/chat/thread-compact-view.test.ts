@@ -223,11 +223,11 @@ it("nests the chunk threads under their parent in the thread overview", async ()
 
     // The compact child is not a root row; it only shows once the parent is
     // expanded, indented beneath it.
-    await driver.assertDisplayBufferDoesNotContain("- compact 1/1");
+    await driver.assertDisplayBufferDoesNotContain("  compact 1/1:");
     await driver.triggerDisplayBufferKeyOnContent("(1 subthreads)", "=");
-    await driver.assertDisplayBufferContains("  - compact 1/1");
+    await driver.assertDisplayBufferContains("  compact 1/1:");
 
-    await driver.triggerDisplayBufferKeyOnContent("  - compact 1/1", "<CR>");
+    await driver.triggerDisplayBufferKeyOnContent("  compact 1/1:", "<CR>");
     await driver.awaitChatState({
       state: "thread-selected",
       id: chunkThreadId,
