@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { ModelPrice } from "../providers/pricing.ts";
 import {
   PROVIDER_NAMES,
   type ProviderName,
@@ -136,8 +137,41 @@ export type ServerOptions = {
   autoCompactPrompt: string;
   mcpServers: { [serverName: ServerName]: MCPServerConfig };
   customCommands: CustomCommand[];
+  /** USD/1M-token overrides keyed by model id substring. */
+  pricing?: Record<string, ModelPrice>;
 };
 // Reusable parsing helpers
+function parsePricing(
+  input: unknown,
+  logger?: { warn: (msg: string) => void },
+): Record<string, ModelPrice> {
+  const result: Record<string, ModelPrice> = {};
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    logger?.warn("pricing must be an object");
+    return result;
+  }
+  for (const [model, value] of Object.entries(input)) {
+    const v = value as Record<string, unknown> | null;
+    const fields = ["input", "output", "cacheRead", "cacheWrite"] as const;
+    if (
+      typeof v !== "object" ||
+      v === null ||
+      !fields.every((f) => typeof v[f] === "number")
+    ) {
+      logger?.warn(
+        `Skipping invalid pricing entry ${model}: expected numeric input, output, cacheRead, cacheWrite`,
+      );
+      continue;
+    }
+    result[model] = {
+      input: v.input as number,
+      output: v.output as number,
+      cacheRead: v.cacheRead as number,
+      cacheWrite: v.cacheWrite as number,
+    };
+  }
+  return result;
+}
 function parseProfiles(
   profilesInput: unknown,
   logger: { warn: (msg: string) => void },
@@ -956,6 +990,9 @@ export function parseOptions(
         inputOptionsObj.customCommands,
         logger,
       );
+    }
+    if ("pricing" in inputOptionsObj) {
+      options.pricing = parsePricing(inputOptionsObj.pricing, logger);
     }
   }
   return options;

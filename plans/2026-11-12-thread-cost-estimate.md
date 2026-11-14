@@ -1,0 +1,67 @@
+# Objective and Context
+
+"within a thread, I want to provide an estimate of the cost of the thread overall." Follow-up: "Yes, roll up the full cost - subagent subtrees and all."
+
+- `Usage` (`node/server/src/providers/provider-types.ts`): `inputTokens`, `outputTokens`, `cacheHits` (anthropic cache reads / openai cached tokens), `cacheMisses` (anthropic cache writes).
+- Usage is produced per request in `providers/anthropic-inference.ts` (~L319, sets `latestUsage` and `messageStopInfo`) and `providers/openai-inference.ts` (~L186, `attachStopInfo`).
+- `ThreadCore` (`thread-core.ts`) owns the manager and is replaced on compaction, so its message log does not reflect lifetime spend. `Thread` (`thread.ts`) survives replacement.
+- `ThreadCompactor` (`compaction/compactor.ts`) spawns `compact` children with `parentThreadId` and `fastModel`, then deletes them.
+- `Session` (`session.ts`) holds records with `parentThreadId`, `buildChildrenMap()`, and deletion.
+- `protocol/state.ts` builds `ProtocolThreadState` (has `latestUsage`).
+- `node/nvimclient/chat/thread-view.ts` renders usage (`renderUsage`, status line).
+- Model per thread comes from `ProviderProfile.model` (`context.profile` in ThreadCore).
+
+# Design
+
+1. Pricing table `providers/pricing.ts`: per-model USD per million tokens for input, output, cacheRead, cacheWrite. Model ids are matched by prefix/normalized substring (e.g. `claude-sonnet-4`, `claude-opus-4`, `claude-haiku-4`, `gpt-5`, bedrock ids like `us.anthropic.claude-...`). Options (`options.json` key `pricing`) can add/override entries; parse in `config/options.ts` like other options. Unknown models yield no estimate.
+2. Each `Thread` keeps lifetime `Spend`: accumulated usage per model plus derived cost. ThreadCore reports each completed request's usage+model through a new `ThreadCoreCallbacks.onUsage(model, usage)`; Thread accumulates it only while that core is current, matching the existing notification-forwarding rule. Forks copy the source's spend at construction.
+3. Every completed request is counted exactly once: hook at the point where the manager records stop info (one completed request = one usage), not by scanning the log.
+4. Subtree roll-up lives in `Session`: `getSubtreeSpend(id)` = own spend + retired spend + sum of live children's subtree spend. When a thread is deleted (including compact children and finished subagents), Session adds its subtree spend into its parent's `retiredSpend` before removing the record, so spend never disappears.
+5. Protocol: `ProtocolThreadState` gains `spend: { own: SpendSummary; total: SpendSummary }`. Thread state must republish when a descendant's spend changes: Session notifies ancestors' thread topics on child usage updates.
+6. View: status line shows `~$X.XX` (total) and, when total ≠ own, `(this thread ~$Y.YY)`. If any usage was from an unpriced model, suffix `+?`.
+
+## Interfaces
+
+```ts
+// providers/pricing.ts
+export type ModelPrice = { input: number; output: number; cacheRead: number; cacheWrite: number }; // USD / 1M tokens
+export function findModelPrice(model: string, overrides?: Record<string, ModelPrice>): ModelPrice | undefined;
+export function usageCost(price: ModelPrice, usage: Usage): number;
+
+// spend.ts
+export type Spend = { byModel: Record<string, Usage> };
+export type SpendSummary = { usd: number; unpricedTokens: number; usage: Usage };
+export function addUsage(spend: Spend, model: string, usage: Usage): Spend;
+export function mergeSpend(a: Spend, b: Spend): Spend;
+export function summarizeSpend(spend: Spend, overrides?: Record<string, ModelPrice>): SpendSummary;
+```
+
+## Invariants
+
+- Spend survives compaction and core replacement.
+- Each provider request is counted once (retries that failed without usage add nothing; aborted streams add whatever usage was reported, if any).
+- Deleting a descendant never lowers an ancestor's total.
+- Compact children are priced with their own (fast) model.
+- `forceToolUse` calls (titles, etc.) are out of scope for v1 unless trivially attributable; note in code if skipped.
+
+# Stages
+
+## pricing + spend math
+- Goal: `pricing.ts`, `spend.ts`, options override parsing.
+- Tests: known model prices a Usage correctly incl. cache read/write; bedrock-style id resolves; override replaces default; unknown model counts as unpriced.
+- Status: Done. `providers/pricing.ts`, `spend.ts` (+ `EMPTY_SPEND`), `spend.test.ts`; `ServerOptions.pricing?` parsed by `parsePricing` in `config/options.ts` (user options only, invalid entries warned and skipped).
+- Decisions: model ids normalized (lowercase, `.`→`-`) and matched by longest contained key; overrides checked before defaults. `usageCost` assumes `inputTokens` excludes cache tokens (anthropic semantics); stage 2 must verify openai usage (where `cacheHits` may be included in input) and subtract if needed. Default prices are approximate list prices.
+- Note: `thread-compact-view.test.ts` and `watched-resources.test.ts` (nvim project) already fail on HEAD 9bd164e; unrelated to this stage.
+
+## per-thread spend
+- Goal: `onUsage` from ThreadCore, accumulation on Thread, fork copy.
+- Tests (tier A harness): two turns accumulate; spend persists after a forced compaction; fork starts with source spend.
+
+## subtree roll-up in Session
+- Goal: `getSubtreeSpend`, retired spend on deletion, ancestor notifications.
+- Tests: subagent usage appears in parent total; compact children's cost is in parent total after they're deleted; deleting a finished subagent keeps the total.
+
+## protocol + view
+- Goal: `spend` in `ProtocolThreadState`, rendered in thread-view status.
+- Tests: protocol state includes spend and updates when a child completes a request; a tier C render test only if an existing thread-view test pattern makes it cheap.
+- Status: Not implemented.
