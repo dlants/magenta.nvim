@@ -1,5 +1,5 @@
 {
-  "blobSha": "c98219de48f692fa1fc1c7101f9dec8ff659f017",
+  "blobSha": "548d162d4fff48df5988671b846e92c906191dc5",
   "modelName": "voyage-context-4@256",
   "version": 11,
   "chunking": "auto",
@@ -39,6 +39,14 @@
     {
       "start": 15418,
       "end": 15783
+    },
+    {
+      "start": 15785,
+      "end": 16664
+    },
+    {
+      "start": 16666,
+      "end": 17943
     }
   ]
 }

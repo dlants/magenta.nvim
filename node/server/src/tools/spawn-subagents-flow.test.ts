@@ -434,3 +434,61 @@ it("rolls subagent spend into the parent's subtree total, also after deletion", 
     h.session.deleteThread(child.id);
     expect(h.session.getSubtreeSpend(thread.id)).toEqual(total);
   }));
+
+it("notifies ancestors only when a descendant's spend changes", () =>
+  withHarness({}, async (h) => {
+    const { thread } = await h.createRoot();
+    void h.send(thread, "Spawn a subagent.");
+    spawn(await h.nextStream(), "spawn-1", [{ prompt: "Do the task" }]);
+    const stream = await h.streamWithText("Do the task");
+    const child = childThread(h, thread);
+    const rootChanges: string[] = [];
+    h.session.on("changed", (id) => {
+      if (id === thread.id) rootChanges.push(id);
+    });
+    stream.streamText("partial");
+    await pollUntil(() => {
+      if (child.state.type !== "running") throw new Error("not running");
+    });
+    expect(rootChanges).toEqual([]);
+    yieldResult(stream, "yield-1", "ok");
+    await pollUntil(() => {
+      if (!child.yielded) throw new Error("not yielded yet");
+    });
+    expect(rootChanges.length).toBeGreaterThan(0);
+  }));
+
+it("keeps a grandchild's spend in the root total when the middle thread is deleted", () =>
+  withHarness({}, async (h) => {
+    const { thread } = await h.createRoot();
+    const model = h.host.profile.model;
+    void h.send(thread, "Spawn a subagent.");
+    spawn(await h.nextStream(), "spawn-1", [{ prompt: "Spawn nested" }]);
+    spawn(await h.streamWithText("Spawn nested"), "spawn-2", [
+      { prompt: "Nested task" },
+    ]);
+    const middle = childThread(h, thread);
+    (await h.streamWithText("Nested task")).respond({
+      stopReason: "tool_use",
+      text: "Done.",
+      toolRequests: [
+        {
+          status: "ok",
+          value: {
+            id: "yield-2" as ToolRequestId,
+            toolName: "yield_to_parent" as ToolName,
+            input: { result: "ok" },
+          },
+        },
+      ],
+      usage: { inputTokens: 1000, outputTokens: 10 },
+    });
+    const grandchild = childThread(h, middle);
+    await pollUntil(() => {
+      if (!grandchild.yielded) throw new Error("not yielded yet");
+    });
+    const total = h.session.getSubtreeSpend(thread.id);
+    expect(total.byModel[model]?.inputTokens).toBeGreaterThanOrEqual(1000);
+    h.session.deleteThread(middle.id);
+    expect(h.session.getSubtreeSpend(thread.id)).toEqual(total);
+  }));
