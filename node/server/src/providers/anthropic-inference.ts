@@ -328,6 +328,7 @@ export class AnthropicInferenceManager implements NativeInferenceManager {
         }
 
         this.latestUsage = usage;
+        this.onStreamEvent?.({ type: "usage", usage });
         this.anthropicOptions.logger.info(
           `Usage: inputTokens=${usage.inputTokens} outputTokens=${usage.outputTokens} cacheHits=${usage.cacheHits ?? 0} cacheMisses=${usage.cacheMisses ?? 0} stopReason=${response.stop_reason}`,
         );

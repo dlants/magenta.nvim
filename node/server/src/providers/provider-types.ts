@@ -346,7 +346,9 @@ export type StreamEvent =
   | { type: "streaming-block"; streamingBlock: StreamingBlock }
   | { type: "block-finished" }
   | { type: "retry-scheduled"; retry: RetryStatus }
-  | { type: "attempt-started" };
+  | { type: "attempt-started" }
+  /** Exactly once per completed request that reported usage. */
+  | { type: "usage"; usage: Usage };
 
 export type OnStreamEvent = (event: StreamEvent) => void;
 

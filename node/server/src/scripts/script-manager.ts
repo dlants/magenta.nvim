@@ -414,9 +414,7 @@ export class ScriptManager extends Emitter<ScriptManagerEvents> {
     return scripts;
   }
 
-  private captureRegistration(
-    file: string,
-  ): Promise<ScriptMeta[] | undefined> {
+  private captureRegistration(file: string): Promise<ScriptMeta[] | undefined> {
     return new Promise((resolve) => {
       const child = this.fork(file);
       const timeout = setTimeout(() => {

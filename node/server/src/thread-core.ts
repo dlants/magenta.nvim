@@ -14,6 +14,7 @@ import type {
   ProviderMessageContent,
   ProviderToolSpec,
   TokenCount,
+  Usage,
 } from "./providers/provider-types.ts";
 import type { SystemInfo, SystemPrompt } from "./providers/system-prompt.ts";
 import {
@@ -75,6 +76,8 @@ export type ContextDelivery = {
 
 export interface ThreadCoreCallbacks {
   onUpdate: () => void;
+  /** Once per completed provider request of the tool loop. */
+  onUsage: (model: string, usage: Usage) => void;
   /** The single fan-out point to the thread's supervisors. Narrowed to the
    * three hooks core actually drives. */
   supervisor: Pick<
@@ -456,6 +459,8 @@ export class ThreadCore {
         onToolResults: (results, idx) =>
           this.callbacks.supervisor.onToolResults(results, idx),
         onUpdate: () => this.handleUpdate(),
+        onUsage: (usage) =>
+          this.callbacks.onUsage(this.context.profile.model, usage),
       },
       messages,
     );

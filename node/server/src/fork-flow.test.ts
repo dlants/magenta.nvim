@@ -188,3 +188,13 @@ it("fresh and forked threads resolve their first command with equivalent executi
       "/project/fork-only.txt",
     );
   }));
+it("fork starts with the source thread's spend", () =>
+  withHarness({}, async (h) => {
+    const { id, thread } = await h.createRoot();
+    await exchange(h, thread, "Hello", "Hi");
+    const fork = h.thread(
+      await created(h.session.forkThread(id, thread.nativeMessageIdx)),
+    );
+    expect(fork.spend).toEqual(thread.spend);
+    expect(Object.keys(fork.spend.byModel)).toEqual([h.host.profile.model]);
+  }));

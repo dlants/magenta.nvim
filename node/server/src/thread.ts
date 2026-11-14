@@ -14,6 +14,7 @@ import type {
   Usage,
 } from "./providers/provider-types.ts";
 import type { SystemInfo, SystemPrompt } from "./providers/system-prompt.ts";
+import { addUsage, EMPTY_SPEND, type Spend } from "./spend.ts";
 import {
   parseCompact,
   type ResolvedSubmission,
@@ -263,6 +264,12 @@ export class Thread implements ThreadCoreView {
     return this.core.preflightTokenCount;
   }
   private core: ThreadCore;
+  private lifetimeSpend: Spend = EMPTY_SPEND;
+  /** Lifetime usage of this thread's own requests, across compaction and
+   * rewinds; forks start from the source's spend. */
+  get spend(): Spend {
+    return this.lifetimeSpend;
+  }
   /** One chain per core: its members include that core's context
    * supervisors. */
   private readonly chains = new WeakMap<ThreadCore, ToolLoopSupervisorChain>();
@@ -292,6 +299,9 @@ export class Thread implements ThreadCoreView {
         isAborted: () => this.liveSubmission?.aborted ?? false,
       },
     );
+    if (initialization?.type === "fork") {
+      this.lifetimeSpend = initialization.source.spend;
+    }
     this.core =
       initialization?.type === "fork"
         ? this.createForkedCore({
@@ -337,6 +347,11 @@ export class Thread implements ThreadCoreView {
     return {
       onUpdate: () => {
         if (getCore() === this.core) this.handleUpdate();
+      },
+      onUsage: (model, usage) => {
+        if (getCore() !== this.core) return;
+        this.lifetimeSpend = addUsage(this.lifetimeSpend, model, usage);
+        this.handleUpdate();
       },
       // Lazy: the core is still being constructed when this is handed to it.
       get supervisor() {

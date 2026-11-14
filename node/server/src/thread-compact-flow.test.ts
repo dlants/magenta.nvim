@@ -658,3 +658,38 @@ it("spawns one compact child thread per chunk, carrying the summary forward", ()
       expect(chunkRecord.parentThreadId).toBe(id);
     }
   }));
+it("accumulates spend across turns and keeps it through compaction", () =>
+  withHarness({}, async (h) => {
+    const { id, thread } = await h.createRoot();
+    const model = h.host.profile.model;
+    for (const reply of ["one", "two"]) {
+      const done = h.send(thread, `say ${reply}`);
+      (await h.nextStream()).respond({
+        stopReason: "end_turn",
+        text: reply,
+        toolRequests: [],
+        usage: { inputTokens: 10, outputTokens: 3, cacheHits: 2 },
+      });
+      await done;
+    }
+    expect(thread.spend.byModel[model]).toEqual({
+      inputTokens: 20,
+      outputTokens: 6,
+      cacheHits: 4,
+      cacheMisses: 0,
+    });
+    const done = h.send(thread, "@compact");
+    await waitCompacting(h, id);
+    await finishChunk(h, await h.nextStream(), "Counting.");
+    (await h.nextStream()).respond({
+      stopReason: "end_turn",
+      text: "Ready",
+      toolRequests: [],
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+    await done;
+    expect(thread.spend.byModel[model]).toMatchObject({
+      inputTokens: 21,
+      outputTokens: 7,
+    });
+  }));

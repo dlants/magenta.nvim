@@ -184,6 +184,7 @@ export class OpenAIInferenceManager implements NativeInferenceManager {
         this.stream = undefined;
         this.commitAssistantMessage("normal");
         this.latestUsage = action.usage;
+        this.onStreamEvent?.({ type: "usage", usage: action.usage });
         this.attachStopInfo(action.stopReason, action.usage);
         break;
       }

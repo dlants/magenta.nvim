@@ -57,6 +57,9 @@ export function summarizeSpend(spend: Spend, overrides?: Record<string, ModelPri
 ## per-thread spend
 - Goal: `onUsage` from ThreadCore, accumulation on Thread, fork copy.
 - Tests (tier A harness): two turns accumulate; spend persists after a forced compaction; fork starts with source spend.
+- Status: Done. New `StreamEvent` variant `{ type: "usage" }` emitted by both managers exactly where `latestUsage` is set (once per completed request); `runToolLoop` forwards it via `ToolLoopDeps.onUsage` (handled before the streaming-activity guard); ThreadCore calls `ThreadCoreCallbacks.onUsage(profile.model, usage)`; `Thread.spend` accumulates only for the current core and calls `handleUpdate`. Forks copy `source.spend`; rewinds/compaction keep it.
+- Decisions: OpenAI normalization already existed in `usageFromResponse` (`providers/openai.ts`, subtracts cached tokens), so no change in `openai-inference.ts`. Compact children's spend is on their own Thread (fast model) and is not yet rolled up into the parent — stage 3. `forceToolUse` calls (titles) are not counted.
+- Tests: `thread-compact-flow.test.ts` "accumulates spend across turns and keeps it through compaction"; `fork-flow.test.ts` "fork starts with the source thread's spend".
 
 ## subtree roll-up in Session
 - Goal: `getSubtreeSpend`, retired spend on deletion, ancestor notifications.

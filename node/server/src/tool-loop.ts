@@ -12,6 +12,7 @@ import type {
   RetryStatus,
   StreamingBlock,
   ToolResults,
+  Usage,
 } from "./providers/provider-types.ts";
 import type {
   ToolInvocationState,
@@ -56,6 +57,7 @@ export type ToolLoopDeps = {
   logger: Logger;
   manager: NativeInferenceManager;
   onUpdate?: () => void;
+  onUsage?: (usage: Usage) => void;
   executeTools: ToolExecutor;
   onBeforeRequest: () => Promise<AgentInput[]>;
   /** After injections and input are in the log, before the request. */
@@ -111,6 +113,10 @@ export function runToolLoop(deps: ToolLoopDeps, input: AgentInput[]): ToolLoop {
 
       const request = run(
         manager.sendRequest((event) => {
+          if (event.type === "usage") {
+            deps.onUsage?.(event.usage);
+            return;
+          }
           if (activity.type !== "streaming") return;
           activity.lastEventTime = new Date();
           switch (event.type) {
