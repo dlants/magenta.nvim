@@ -653,10 +653,16 @@ ${contextFilesView(contextFilesData(thread), contextViewCtx(thread), {
     );
 
   const session = thread.context.chat.session;
-  const forkedTo = session.listDerived(thread.id, "fork").map((d) => ({
-    childThreadId: d.threadId,
-    atMessageIdx: d.origin.anchor.messageIdx,
-  }));
+  const forkedTo = session.listDerived(thread.id, "fork").flatMap((d) =>
+    d.origin.anchor.messageIdx === undefined
+      ? []
+      : [
+          {
+            childThreadId: d.threadId,
+            atMessageIdx: d.origin.anchor.messageIdx,
+          },
+        ],
+  );
   const reflections = session.listDerived(thread.id, "reflect");
   const reflectionsFor = (
     messageIdx: MessageIdx,

@@ -89,7 +89,7 @@ it("records fork origins on the server", async () => {
     type: "derived",
     kind: "fork",
     sourceThreadId: id,
-    anchor: { messageIdx: -1 },
+    anchor: { messageIdx: undefined },
   });
   expect(session.getOrigin(id)).toBeUndefined();
   expect(session.listDerived(id, "fork").map((d) => d.threadId)).toEqual([

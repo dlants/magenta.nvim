@@ -1526,7 +1526,7 @@ ${rows}${loadMore}`;
       sourceThread.state.messageViewState,
     )) {
       const messageIdx = Number(idxStr);
-      if (messageIdx > idx) continue;
+      if (idx === undefined || messageIdx > idx) continue;
       thread.state.messageViewState[messageIdx] = {
         ...(viewState.expandedUpdates
           ? { expandedUpdates: { ...viewState.expandedUpdates } }

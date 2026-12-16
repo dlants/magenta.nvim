@@ -855,12 +855,16 @@ The title must be a single line (no newlines) and a few words long (ideally arou
       throw new Error(`Thread ${sourceThreadId} not available for ${kind}`);
     }
     const history = source.thread.getProviderMessages();
+    const lastIdx = history.length - 1;
     const anchor: DerivedAnchor = selection ?? {
-      messageIdx: (history.length - 1) as MessageIdx,
+      messageIdx: lastIdx >= 0 ? (lastIdx as MessageIdx) : undefined,
     };
     // A whole-thread fork keeps everything, including an empty thread.
     if (kind === "fork" && !selection) {
       return this.createFork(source, anchor, source.thread.nativeMessageIdx);
+    }
+    if (anchor.messageIdx === undefined) {
+      throw new Error(`Cannot ${kind} an empty thread`);
     }
     const message = history[anchor.messageIdx];
     if (!message) {
@@ -909,7 +913,7 @@ The title must be a single line (no newlines) and a few words long (ideally arou
     );
     return this.createFork(
       source,
-      { messageIdx: messageIdx as MessageIdx },
+      { messageIdx: messageIdx >= 0 ? (messageIdx as MessageIdx) : undefined },
       nativeMessageIdx,
     );
   }

@@ -25,7 +25,7 @@ export function buildReflectSeed(args: {
 }): AgentInput[] {
   const { history, anchor } = args;
   const rendered = renderReflectHistory(
-    history.slice(0, anchor.messageIdx + 1),
+    history.slice(0, (anchor.messageIdx ?? -1) + 1),
   );
   const context: AgentInput = {
     type: "text",

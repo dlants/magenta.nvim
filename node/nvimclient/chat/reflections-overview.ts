@@ -50,7 +50,8 @@ export function orderedReflections(
     .map((entry, creationIdx) => ({ entry, creationIdx }))
     .sort(
       (a, b) =>
-        a.entry.origin.anchor.messageIdx - b.entry.origin.anchor.messageIdx ||
+        (a.entry.origin.anchor.messageIdx ?? -1) -
+          (b.entry.origin.anchor.messageIdx ?? -1) ||
         contentOrder(a.entry.origin.anchor) -
           contentOrder(b.entry.origin.anchor) ||
         a.creationIdx - b.creationIdx,

@@ -148,3 +148,31 @@ it("derived threads share the source's sandbox and are deleted with it", () =>
       expect(h.session.getThread(derived)).toBeUndefined();
     }
   }));
+it("empty-thread forks have no anchor message; reflects and bad anchors throw", () =>
+  withHarness({}, async (h) => {
+    const { id, thread } = await h.createRoot();
+    const emptyFork = await created(h.session.deriveThread(id, "fork"));
+    expect(h.session.getOrigin(emptyFork)?.anchor).toEqual({
+      messageIdx: undefined,
+    });
+    expect(() => h.session.deriveThread(id, "reflect")).toThrow(/empty thread/);
+    await exchange(h, thread, "first", "one");
+    expect(() =>
+      h.session.deriveThread(id, "reflect", {
+        messageIdx: 5 as MessageIdx,
+        contentIdx: 0 as ContentBlockIdx,
+        selectionText: "x" as DisplayBufferText,
+      }),
+    ).toThrow(/Anchor message 5 not found/);
+  }));
+it("forkThread at a native index anchors to the last message at or before it", () =>
+  withHarness({}, async (h) => {
+    const { id, thread } = await h.createRoot();
+    await exchange(h, thread, "first", "one");
+    const mid = thread.nativeMessageIdx;
+    await exchange(h, thread, "second", "two");
+    const forkId = await created(h.session.forkThread(id, mid));
+    expect(h.session.getOrigin(forkId)?.anchor).toEqual({ messageIdx: 1 });
+    const first = await created(h.session.forkThread(id, 0 as typeof mid));
+    expect(h.session.getOrigin(first)?.anchor).toEqual({ messageIdx: 0 });
+  }));

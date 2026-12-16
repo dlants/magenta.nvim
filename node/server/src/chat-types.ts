@@ -32,8 +32,9 @@ export type SelectionAnchor = {
   selectionText: DisplayBufferText;
 };
 /** A derivation from the whole thread, anchored to the last message that
- * existed when it was started. */
-export type MessageAnchor = { messageIdx: MessageIdx };
+ * existed when it was started; `undefined` when it started before any
+ * message (an empty thread). */
+export type MessageAnchor = { messageIdx: MessageIdx | undefined };
 export type DerivedAnchor = SelectionAnchor | MessageAnchor;
 export function isSelectionAnchor(
   anchor: DerivedAnchor,
