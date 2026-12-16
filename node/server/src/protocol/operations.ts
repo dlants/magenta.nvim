@@ -21,9 +21,13 @@ export type Operation =
       threadId: ThreadId;
       kind: DerivedKind;
       anchor?: SelectionAnchor;
-      /** Transitional: the client's per-message fork still cuts at a native
-       * index. Only valid with `kind: "fork"` and no anchor. */
-      nativeMessageIdx?: NativeMessageIdx;
+    }
+  /** Transitional: the client's per-message fork still cuts at a native
+   * index. Removed once it derives from an anchor. */
+  | {
+      type: "thread.forkAtIndex";
+      threadId: ThreadId;
+      nativeMessageIdx: NativeMessageIdx;
     }
   | { type: "thread.delete"; threadId: ThreadId }
   | {
@@ -97,6 +101,7 @@ export type OperationError = { type: "error"; message: string };
 export type OperationSuccessMap = {
   "thread.create": Created | Aborted;
   "thread.derive": Created | Aborted;
+  "thread.forkAtIndex": Created | Aborted;
   "thread.delete": Ok;
   "thread.rewind": Ok;
   "thread.submit": Submitted | { type: "queued" };

@@ -126,7 +126,8 @@ Archive: old archives contain `{ type: "fork", nativeMessageIdx }` / `{ type: "r
   - [x] Client call sites (`chat.ts` `createThread`/`handleForkThread`, `magenta.ts` reflect) send `thread.derive`.
   - [x] Test in `protocol/server.test.ts` ("thread.derive creates a fork listed in the source's derived state"); unknown-thread error test uses `thread.derive`.
 - Decisions/deviations:
-  - `thread.derive` keeps a transitional optional `nativeMessageIdx` (valid only for `kind: "fork"` with no anchor; routes to `session.forkThread`) because the client's per-message fork (`forkAtMessageAndSwitch` → `handleForkThread`) still cuts at a native index. The client stage should switch it to an anchor and then delete `nativeMessageIdx` from the op and the `forkThread`/`reflectThread` wrappers.
+  - Review follow-up: the transitional native-index cut is its own op `thread.forkAtIndex { threadId, nativeMessageIdx }` (routes to `session.forkThread`) instead of an optional field on `thread.derive`, so invalid combinations are unrepresentable and the runtime guard is gone. Client `createThread` types its derive op as `Extract<Operation, { type: "thread.derive" }>`. Tests: derived state lists both a fork and a reflection with correct kinds; `thread.forkAtIndex` creates a listed fork. The client stage should switch `forkAtMessageAndSwitch`/`handleForkThread` to an anchor, then delete `thread.forkAtIndex` and the `forkThread`/`reflectThread` wrappers.
+  - An unstaged pruning of `thread.test.ts.snap` (vitest partial run artifact) was discarded, not committed.
 
 ## Client: single derived UI
 

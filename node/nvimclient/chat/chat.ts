@@ -1,5 +1,4 @@
 import type {
-  DerivedKind,
   MagentaServer,
   NativeMessageIdx,
   Operation,
@@ -7,7 +6,6 @@ import type {
   ProtocolSessionState,
   Sandbox,
   ScriptRunner,
-  SelectionAnchor,
   SessionId,
   StopReason,
   SubmissionResult,
@@ -947,12 +945,7 @@ export class Chat {
   async createThread(
     op:
       | { type: "thread.create"; agent?: string }
-      | {
-          type: "thread.derive";
-          kind: DerivedKind;
-          threadId: ThreadId;
-          anchor?: SelectionAnchor;
-        },
+      | Extract<Operation, { type: "thread.derive" }>,
   ): Promise<ThreadId | Aborted> {
     const result = await this.execute(
       op.type === "thread.create" ? { ...op, sessionId: this.sessionId } : op,
@@ -1507,14 +1500,15 @@ ${rows}${loadMore}`;
       throw new Error(`Thread ${sourceThreadId} not available for forking`);
     }
     const sourceThread = sourceWrapper.thread;
-    const result = await this.execute({
-      type: "thread.derive",
-      kind: "fork",
-      threadId: sourceThreadId,
-      ...(truncateAtMessageIdx !== undefined
-        ? { nativeMessageIdx: truncateAtMessageIdx }
-        : {}),
-    });
+    const result = await this.execute(
+      truncateAtMessageIdx !== undefined
+        ? {
+            type: "thread.forkAtIndex",
+            threadId: sourceThreadId,
+            nativeMessageIdx: truncateAtMessageIdx,
+          }
+        : { type: "thread.derive", kind: "fork", threadId: sourceThreadId },
+    );
     if (result.type === "aborted") return ABORTED;
     const newThreadId = result.threadId;
     this.refreshSession();
