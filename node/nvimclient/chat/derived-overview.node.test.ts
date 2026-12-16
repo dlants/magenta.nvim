@@ -7,7 +7,7 @@ import type {
   ThreadOrigin,
 } from "@magenta/server";
 import { expect, it } from "vitest";
-import { entryAtLine, orderedReflections } from "./reflections-overview.ts";
+import { entryAtLine, orderedDerived } from "./derived-overview.ts";
 
 function entry(id: string, messageIdx: number, contentIdx: number) {
   const origin: ThreadOrigin = {
@@ -37,12 +37,12 @@ const session = {
 
 it("orders by messageIdx, then contentIdx, then creation", () => {
   expect(
-    orderedReflections(session, "src" as ThreadId).map((e) => e.threadId),
+    orderedDerived(session, "src" as ThreadId).map((e) => e.threadId),
   ).toEqual(["m1c0-early", "m1c0-late", "m1c2", "m3c0"]);
 });
 
 it("maps lines past the two header lines to entries", () => {
-  const entries = orderedReflections(session, "src" as ThreadId);
+  const entries = orderedDerived(session, "src" as ThreadId);
   expect(entryAtLine(entries, 1)).toBeUndefined();
   expect(entryAtLine(entries, 2)).toBeUndefined();
   expect(entryAtLine(entries, 3)?.threadId).toBe("m1c0-early");

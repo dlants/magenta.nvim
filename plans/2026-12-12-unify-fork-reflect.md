@@ -155,7 +155,16 @@ Archive: old archives contain `{ type: "fork", nativeMessageIdx }` / `{ type: "r
 
 - Goal: rename `reflect/seed.ts` helpers and `reflections-overview.ts` to derived naming, delete dead `fork_notification` view code if the right pane makes it redundant, update `context.md`/docs and keyword docs.
 - Tests: `npx tsc -b`, `npx biome check .`, full `npx vitest run`.
-- Status: Not implemented.
+- Status: Done.
+- Done:
+  - [x] `reflections-overview.ts` (+ node and tier-C tests) → `derived-overview.ts`; `ReflectionsOverview`→`DerivedOverview`, `showReflectionsOverview`→`showDerivedOverview`, `reflectionLabel`→`derivedLabel`, `reflectionTree`/`orderedReflections`/`reflectionRoot`→`derived*`.
+  - [x] `:Magenta reflections` → `:Magenta derived`; lua `set_reflections_buffer_keymaps`/`show_reflections` → `*_derived*`.
+  - [x] `@fork` keyword removed (no handler) from `keywords.lua`, docs and README input command list.
+  - [x] Docs: `F` keymap documented; overview section titled derived overview. `context.md` gained a "Derived threads" section. Obsolete `thread.test.ts` snapshots pruned.
+- Decisions/deviations:
+  - `buildReflectSeed`/`renderReflectHistory` keep their names: they build only the reflect-kind seed, so "reflect" is accurate.
+  - `fork_notification` is not dead: `ThreadCore.clone` still appends it and views/archive render it. Kept.
+  - Reflection-focused prose in the REFLECTIONS help section left as is beyond the `F` addition.
 
 # Open questions
 

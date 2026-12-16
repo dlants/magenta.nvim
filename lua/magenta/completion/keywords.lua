@@ -15,7 +15,6 @@ local BUILTIN_KEYWORDS = {
   { label = '@diagnostics', kind = kinds.Keyword, documentation = 'Add diagnostics to context' },
   { label = '@compact',       kind = kinds.Keyword, documentation = 'Compact the conversation thread and continue with a new prompt' },
   { label = '@implementplan', kind = kinds.Keyword, documentation = 'Instruct the agent to implement the current plan' },
-  { label = '@fork',        kind = kinds.Keyword, documentation = 'Fork the thread' },
   { label = '@async',       kind = kinds.Keyword, documentation = 'Process message asynchronously without interrupting current operation' },
   { label = '@next',       kind = kinds.Keyword, documentation = 'Queue message to send when the agent next stops' },
   { label = '@file:',       kind = kinds.Keyword, documentation = 'Add file to context (supports fuzzy path completion)' },

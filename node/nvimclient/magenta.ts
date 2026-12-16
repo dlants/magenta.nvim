@@ -32,12 +32,9 @@ import {
 import { Lsp } from "./capabilities/lsp.ts";
 import { Chat } from "./chat/chat.ts";
 import { absolutizeFileRefs } from "./chat/commands/client-commands.ts";
+import { DerivedOverview, derivedRoot } from "./chat/derived-overview.ts";
 import { createNvimClient } from "./chat/nvim-client.ts";
 import { sliceDisplayBufferSelection } from "./chat/reflect-anchor.ts";
-import {
-  ReflectionsOverview,
-  reflectionRoot,
-} from "./chat/reflections-overview.ts";
 import type { NvimThread } from "./chat/thread.ts";
 import {
   type InProcessServer,
@@ -211,7 +208,7 @@ export class Magenta {
         }
 
         if (msg.type === "show-derived-overview") {
-          this.showReflectionsOverview(msg.threadId).catch((e) => {
+          this.showDerivedOverview(msg.threadId).catch((e) => {
             nvim.logger.error(
               `Error showing reflections overview: ${e instanceof Error ? `${e.message}\n${e.stack}` : JSON.stringify(e)}`,
             );
@@ -279,7 +276,7 @@ export class Magenta {
           if (rightId) {
             this.bufferManager.getMountedApp(threadKey(rightId))?.render();
           }
-          this.reflectionsOverview?.render();
+          this.derivedOverview?.render();
         }
 
         this.sidebar.renderInputHeader().catch((e) => {
@@ -349,7 +346,7 @@ export class Magenta {
       },
     );
     this.chat.getActiveReflectionId = () =>
-      this.reflectionsOverview?.activeReflectionId ?? this.chat.rightThreadId;
+      this.derivedOverview?.activeReflectionId ?? this.chat.rightThreadId;
     this.scriptManager = new ScriptController({
       dispatch: this.dispatch,
       chat: this.chat,
@@ -638,7 +635,7 @@ export class Magenta {
     return threadId;
   }
 
-  private reflectionsOverview: ReflectionsOverview | undefined;
+  private derivedOverview: DerivedOverview | undefined;
 
   /** Reflections of the visible thread, else of the thread that last held
    * the cursor; a reflection resolves to its source. */
@@ -649,12 +646,12 @@ export class Magenta {
       return;
     }
     const origin = this.chat.session.getOrigin(target);
-    await this.showReflectionsOverview(origin ? origin.sourceThreadId : target);
+    await this.showDerivedOverview(origin ? origin.sourceThreadId : target);
   }
 
   /** Shows the reflection overview for `threadId` in the right column and
    * focuses it. */
-  async showReflectionsOverview(threadId: ThreadId): Promise<void> {
+  async showDerivedOverview(threadId: ThreadId): Promise<void> {
     this.dispatch({
       type: "chat-msg",
       msg: { type: "show-derived-overview", thread: threadId },
@@ -673,27 +670,27 @@ export class Magenta {
   /** Creates or keeps the overview so it matches the right pane. A replaced
    * overview is returned as `retired`: close it only once its buffer has left
    * the right window, since deleting a shown buffer closes the window. */
-  private async syncReflectionsOverview(): Promise<{
-    overview: ReflectionsOverview | undefined;
-    retired: ReflectionsOverview | undefined;
+  private async syncDerivedOverview(): Promise<{
+    overview: DerivedOverview | undefined;
+    retired: DerivedOverview | undefined;
   }> {
     const state = this.chat.state;
     const wanted =
       state.state === "thread-selected" &&
       state.right?.type === "derived-overview"
-        ? reflectionRoot(this.chat.session, state.left)
+        ? derivedRoot(this.chat.session, state.left)
         : undefined;
-    const current = this.reflectionsOverview;
+    const current = this.derivedOverview;
     if (current && current.threadId === wanted) {
       return { overview: current, retired: undefined };
     }
     const retired = current;
     if (retired) {
-      this.reflectionsOverview = undefined;
+      this.derivedOverview = undefined;
       this.renderActiveReflectionSource(retired.activeReflectionId);
     }
     if (!wanted) return { overview: undefined, retired };
-    this.reflectionsOverview = await ReflectionsOverview.open({
+    this.derivedOverview = await DerivedOverview.open({
       nvim: this.nvim,
       threadId: wanted,
       session: this.chat.session,
@@ -711,7 +708,7 @@ export class Magenta {
       onDelete: (childId) => {
         const origin = this.chat.session.getOrigin(childId);
         void this.chat.deleteThread(childId).then(() => {
-          this.reflectionsOverview?.render();
+          this.derivedOverview?.render();
           if (origin) {
             this.bufferManager
               .getMountedApp(threadKey(origin.sourceThreadId))
@@ -720,7 +717,7 @@ export class Magenta {
         });
       },
     });
-    return { overview: this.reflectionsOverview, retired };
+    return { overview: this.derivedOverview, retired };
   }
 
   /** Re-renders the thread a reflection hangs off, e.g. after it stops being
@@ -793,7 +790,7 @@ export class Magenta {
   /** Shows the entry's source thread in the left column and centres the
    * entry's highlight there without moving focus, and marks it active. */
   async onReflectionsCursor(line: number): Promise<void> {
-    const overview = this.reflectionsOverview;
+    const overview = this.derivedOverview;
     if (!overview) return;
     const entry = overview.entryAt(line);
     const source = entry?.origin.sourceThreadId;
@@ -953,7 +950,7 @@ export class Magenta {
 
   /** Binds the right column to the right pane, opening or closing it. */
   private async syncRightColumn(): Promise<void> {
-    const { overview, retired } = await this.syncReflectionsOverview();
+    const { overview, retired } = await this.syncDerivedOverview();
     const rightId = this.chat.rightThreadId;
     let target: RightColumnTarget;
     if (overview) {
@@ -1162,9 +1159,9 @@ export class Magenta {
         break;
       }
 
-      case "reflections": {
+      case "derived": {
         const threadId = this.bufferThreadId(invokingBuf);
-        if (threadId) await this.showReflectionsOverview(threadId);
+        if (threadId) await this.showDerivedOverview(threadId);
         break;
       }
 
@@ -1295,7 +1292,7 @@ ${lines.join("\n")}
 
   /** Keys go to the app of the buffer they were pressed in. */
   private mountedAppForBuffer(bufNr: BufNr): TEA.MountedApp | undefined {
-    const overview = this.reflectionsOverview;
+    const overview = this.derivedOverview;
     if (overview && overview.buffer.id === bufNr) return overview.mountedApp;
     const key = this.bufferManager.keyForBuffer(bufNr);
     return this.bufferManager.getMountedApp(
@@ -1353,7 +1350,7 @@ ${lines.join("\n")}
     // The right column is bound by syncRightColumn; entering it is not a
     // selection.
     if (this.sidebar.columnOfWindow(winId) === "right") return;
-    if (this.reflectionsOverview?.buffer.id === bufNr) return;
+    if (this.derivedOverview?.buffer.id === bufNr) return;
     const enteredRight = this.chat.rightThreadId;
     if (enteredRight && enteredThreadId === enteredRight) return;
 
@@ -1378,7 +1375,7 @@ ${lines.join("\n")}
 
   /** Recover or unregister the view identity associated with a deleted buffer. */
   async onBufDelete(bufNr: BufNr): Promise<void> {
-    if (this.reflectionsOverview?.buffer.id === bufNr) {
+    if (this.derivedOverview?.buffer.id === bufNr) {
       this.dispatch({ type: "chat-msg", msg: { type: "close-right-pane" } });
       await this.syncActiveView();
       return;
@@ -1611,7 +1608,7 @@ ${lines.join("\n")}
     const { rightClosed } = await this.sidebar.onWinClosed();
     if (rightClosed) {
       this.dispatch({ type: "chat-msg", msg: { type: "close-right-pane" } });
-      await (await this.syncReflectionsOverview()).retired?.close();
+      await (await this.syncDerivedOverview()).retired?.close();
     }
   }
 

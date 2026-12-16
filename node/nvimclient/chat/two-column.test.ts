@@ -153,7 +153,7 @@ it("toggle hides both columns and restores the right one", async () => {
 it("dd in the reflection overview deletes the reflection", async () => {
   await withDriver({}, async (driver) => {
     const { source, child } = await setup(driver);
-    await driver.magenta.showReflectionsOverview(source);
+    await driver.magenta.showDerivedOverview(source);
     const display = await pollUntil(() => {
       const right = driver.magenta.sidebar.getRightWindows();
       if (!right || right.inputWindow) throw new Error("overview not shown");
@@ -174,7 +174,7 @@ it("dd in the reflection overview deletes the reflection", async () => {
 it(":bd on the reflections overview closes the right column", async () => {
   await withDriver({}, async (driver) => {
     const { source } = await setup(driver);
-    await driver.magenta.showReflectionsOverview(source);
+    await driver.magenta.showDerivedOverview(source);
     const display = await pollUntil(() => {
       const right = driver.magenta.sidebar.getRightWindows();
       if (!right || right.inputWindow) throw new Error("overview not shown");
@@ -189,7 +189,7 @@ it(":bd on the reflections overview closes the right column", async () => {
       right: undefined,
     });
     // Re-opening and closing again must not trip over the retired overview.
-    await driver.magenta.showReflectionsOverview(source);
+    await driver.magenta.showDerivedOverview(source);
     await pollUntil(() => {
       if (!driver.magenta.sidebar.getRightWindows()) throw new Error("closed");
     });
@@ -229,7 +229,7 @@ it("entering right-column windows does not change the panes", async () => {
       await new Promise((r) => setTimeout(r, 100));
       expect(driver.magenta.chat.state).toEqual(expected);
     }
-    await driver.magenta.showReflectionsOverview(source);
+    await driver.magenta.showDerivedOverview(source);
     const overview = await pollUntil(() => {
       const right = driver.magenta.sidebar.getRightWindows();
       if (!right || right.inputWindow) throw new Error("overview not shown");
@@ -248,7 +248,7 @@ it("overview -> thread reuses the display window and opens a sized input", async
   await withDriver({}, async (driver) => {
     const { source, child } = await setup(driver);
     const { display: firstDisplay } = await rightWindows(driver);
-    await driver.magenta.showReflectionsOverview(source);
+    await driver.magenta.showDerivedOverview(source);
     await pollUntil(() => {
       const right = driver.magenta.sidebar.getRightWindows();
       if (!right || right.inputWindow) throw new Error("overview not shown");

@@ -88,11 +88,6 @@ INPUT COMMANDS                                        *magenta-input-commands*
 
 Special commands that can be used in the input buffer:
 
-@fork                                                   *magenta-@fork*
-    Fork the thread, retaining only relevant context for your next task.
->
-    @fork Now let's implement unit tests for the feature we discussed
-<
 
 @diag, @diagnostics                                     *magenta-@diag*
     Include current LSP diagnostics in your message.
@@ -248,6 +243,12 @@ You can interact with elements by pressing keys:
   - With a visual selection inside one content block: Create a reflection
     on it. See |magenta-reflections|.
   - Without a selection: Open the reflection overview for this thread
+`F`:~
+  - With a visual selection inside one content block: Fork the thread at
+    that message; the quoted selection is pre-filled in the fork's input.
+  - Without a selection: Fork the whole thread.
+  Forks reuse the source's prompt cache and otherwise behave like
+  reflections (right column, highlights, overview, deleted with source).
 `R`:~
   - Open the reflection overview, from any display buffer. See
     |magenta-reflection-overview|.
@@ -275,7 +276,7 @@ In the source thread:~
   Reflected passages are highlighted. `]r` / `[r` jump between them.
 
                                                 *magenta-reflection-overview*
-Reflection overview:~
+Derived overview (`:Magenta derived`):~
   Lists the whole reflection tree of a top-level thread (reflections,
   their reflections, and so on) in the right column. `R` opens it from any
   display buffer: it uses the thread on screen, or if none is visible, the

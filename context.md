@@ -79,6 +79,10 @@ The root project uses a **single-dispatch TEA architecture**:
 - The server `ScriptManager` (`node/server/src/scripts/script-manager.ts`) is session-owned: catalog, child-process IPC, logs, invocation lifecycle, titles and the invocation⇄thread association. It is wired as `session.scriptRunner` before any thread exists.
 - Execution never depends on a view: starting input, settling results, and aborting scripts require no `RootMsg` dispatch.
 
+## Derived threads
+
+Forks and reflections are both derived threads (`ThreadOrigin { type: "derived", kind, sourceThreadId, anchor }`, `chat-types.ts`), created by `Session.deriveThread` / protocol `thread.derive`. Reflect seeds a fresh thread with `buildReflectSeed` (`reflect/seed.ts`); fork clones the source's native log up to the anchor so it reuses the prompt cache. Both share the source's sandbox root, are hidden from the top level, are deleted with the source, and use one client UI (right pane, anchor highlights, `derived-overview.ts`, `:Magenta derived`).
+
 ## Core → Root bridge
 
 The client talks to the server only through the protocol (`node/server/src/protocol/`): it subscribes to serializable state per topic (`global`, `session`, `script`, `thread`) with `MagentaServer.subscribe`/`getState`, sends every mutation as an ID-addressed `Operation` via `execute`, and handles server→client effects as `ClientRequest`/`ClientNotification` data through one `ClientEffectHandler`. `node/nvimclient/server-boundary.node.test.ts` forbids nvimclient imports of `Session`, `Thread`, `ThreadCore`, `ThreadCompactor`, `ScriptManager`, `FileSupervisor`, `ToolInvocation` outside the composition root.

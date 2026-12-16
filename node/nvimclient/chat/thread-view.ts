@@ -68,7 +68,7 @@ import {
 } from "../tea/view.ts";
 import { assertUnreachable } from "../utils/assertUnreachable.ts";
 import { formatTokens } from "../utils/tokens.ts";
-import { reflectionTree } from "./reflections-overview.ts";
+import { derivedTree } from "./derived-overview.ts";
 import {
   type Msg,
   type NvimThread,
@@ -938,7 +938,7 @@ function renderMessageContent(
   return withHighlights(wrapper, highlights);
 }
 
-function reflectionLabel(thread: NvimThread, childId: ThreadId): string {
+function derivedLabel(thread: NvimThread, childId: ThreadId): string {
   const record = thread.context.chat.session.getThread(childId);
   if (record?.state !== "ready") return record?.state ?? "missing";
   if (record.run.type === "running") return "streaming…";
@@ -969,7 +969,7 @@ function derivedHighlight(
   kind: DerivedKind,
   selectionText: DisplayBufferText,
 ): NodeHighlight {
-  const label = reflectionLabel(thread, childId);
+  const label = derivedLabel(thread, childId);
   const quoted =
     selectionText.length > 40
       ? `${selectionText.slice(0, 40).replace(/\n/g, " ")}…`
@@ -995,7 +995,7 @@ function derivedHighlight(
         .listDerived(thread.id)
         .filter(({ threadId }) => ids.includes(threadId));
       const sub = children.reduce(
-        (n, { threadId }) => n + reflectionTree(session, threadId).length,
+        (n, { threadId }) => n + derivedTree(session, threadId).length,
         0,
       );
       const suffix = sub ? ` (${sub} nested)` : "";

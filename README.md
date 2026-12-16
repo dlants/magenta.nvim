@@ -242,7 +242,7 @@ For any of the below, you can also just ask magenta to explain.
 | `r` (visual, display buffer) | Reflect on the selected passage |
 | `R` (display buffer) | Open the reflection overview |
 
-**Input commands:** `@fork`, `@file:`, `@diff:`, `@diag`, `@buf`, `@qf`, `@fast`
+**Input commands:** `@file:`, `@diff:`, `@diag`, `@buf`, `@qf`, `@fast`
 
 For complete documentation:
 

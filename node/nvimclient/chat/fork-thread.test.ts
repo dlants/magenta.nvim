@@ -21,7 +21,7 @@ it("child shows 'forked from' and <CR> navigates to parent", async () => {
     )) as ThreadId;
     await driver.nvim.call("nvim_command", ["stopinsert"]);
     // Descend so the fork is in the left column the driver reads.
-    await driver.magenta.showReflectionsOverview(forkId);
+    await driver.magenta.showDerivedOverview(forkId);
     // The fork notification rides along with the fork's first turn.
     await driver.inputMagentaText("continue");
     await driver.send();

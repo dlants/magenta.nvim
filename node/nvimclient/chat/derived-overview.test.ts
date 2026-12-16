@@ -102,7 +102,7 @@ it("lists reflections in anchor order, centres them, and opens with <CR>", async
 
     const { displayWindow } = driver.getVisibleState();
     await driver.nvim.call("nvim_set_current_win", [displayWindow.id]);
-    await driver.nvim.call("nvim_command", [":Magenta reflections"]);
+    await driver.nvim.call("nvim_command", [":Magenta derived"]);
     const win = await overviewWindow(driver);
     await pollUntil(async () => {
       const ls = await lines(driver, win);
@@ -184,13 +184,13 @@ it("re-opening reuses the overview, and :q cleans it up", async () => {
     await driver.wait(200);
     const { displayWindow } = driver.getVisibleState();
     await driver.nvim.call("nvim_set_current_win", [displayWindow.id]);
-    await driver.nvim.call("nvim_command", [":Magenta reflections"]);
+    await driver.nvim.call("nvim_command", [":Magenta derived"]);
     const win = await overviewWindow(driver);
     const winCount = async () =>
       ((await driver.nvim.call("nvim_list_wins", [])) as number[]).length;
     const before = await winCount();
     await driver.nvim.call("nvim_set_current_win", [displayWindow.id]);
-    await driver.nvim.call("nvim_command", [":Magenta reflections"]);
+    await driver.nvim.call("nvim_command", [":Magenta derived"]);
     expect(await overviewWindow(driver)).toBe(win);
     expect(await winCount()).toBe(before);
 

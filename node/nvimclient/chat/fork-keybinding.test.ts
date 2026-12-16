@@ -194,7 +194,7 @@ it("the derived overview lists a fork and a reflection, and - pops back", async 
       "fork",
       "reflect",
     ]);
-    await driver.magenta.showReflectionsOverview(sourceId);
+    await driver.magenta.showDerivedOverview(sourceId);
     expect(driver.magenta.chat.state).toMatchObject({
       left: sourceId,
       right: { type: "derived-overview" },
@@ -248,7 +248,7 @@ it("dd on a fork in the derived overview deletes it and clears the source label"
     await visualOn(driver, "France is Paris", "vllllllllllllllF");
     const forkId = await awaitRightThread(driver);
     await driver.nvim.call("nvim_command", ["stopinsert"]);
-    await driver.magenta.showReflectionsOverview(sourceId);
+    await driver.magenta.showDerivedOverview(sourceId);
     const display = await pollUntil(() => {
       const right = driver.magenta.sidebar.getRightWindows();
       if (!right || right.inputWindow) throw new Error("overview not shown");

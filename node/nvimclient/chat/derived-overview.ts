@@ -14,7 +14,7 @@ export type ReflectionEntry = {
 export type ReflectionTreeEntry = ReflectionEntry & { depth: number };
 
 /** The thread at the top of `threadId`'s reflection chain. */
-export function reflectionRoot(
+export function derivedRoot(
   session: Pick<SessionView, "getOrigin">,
   threadId: ThreadId,
 ): ThreadId {
@@ -28,20 +28,20 @@ export function reflectionRoot(
 
 /** Every reflection below `rootId`, depth-first, each followed by its own
  * reflections. */
-export function reflectionTree(
+export function derivedTree(
   session: Pick<SessionView, "listDerived">,
   rootId: ThreadId,
   depth = 0,
 ): ReflectionTreeEntry[] {
-  return orderedReflections(session, rootId).flatMap((entry) => [
+  return orderedDerived(session, rootId).flatMap((entry) => [
     { ...entry, depth },
-    ...reflectionTree(session, entry.threadId, depth + 1),
+    ...derivedTree(session, entry.threadId, depth + 1),
   ]);
 }
 
 /** The source's reflections in anchor order (creation order breaks ties);
  * whole-thread reflections sort after selections in their message. */
-export function orderedReflections(
+export function orderedDerived(
   session: Pick<SessionView, "listDerived">,
   threadId: ThreadId,
 ): ReflectionEntry[] {
@@ -69,7 +69,7 @@ function truncate(text: string, max: number): string {
   return flat.length > max ? `${flat.slice(0, max)}…` : flat;
 }
 
-export function renderReflectionsOverview({
+export function renderDerivedOverview({
   entries,
   label,
   onOpen,
@@ -104,7 +104,7 @@ export function entryAtLine<T>(entries: T[], line: number): T | undefined {
 /** A read-only overview of a whole reflection tree, keyed by its root: its
  * buffer and TEA app.
  * The sidebar shows the buffer in the right column's display window. */
-export class ReflectionsOverview {
+export class DerivedOverview {
   /** The entry under the overview's cursor, drawn with `MagentaReflectActive`
    * in the source thread. Lives here so it can't outlive the overview. */
   activeReflectionId: ThreadId | undefined;
@@ -131,7 +131,7 @@ export class ReflectionsOverview {
     label: (childId: ThreadId) => string;
     onOpen: (childId: ThreadId) => void;
     onDelete: (childId: ThreadId) => void;
-  }): Promise<ReflectionsOverview> {
+  }): Promise<DerivedOverview> {
     const buffer = await NvimBuffer.create(false, true, nvim);
     await buffer.setName(`[Magenta Reflections ${threadId.replace(/-/g, "")}]`);
     await buffer.setOption("bufhidden", "hide");
@@ -139,15 +139,15 @@ export class ReflectionsOverview {
     await buffer.setOption("swapfile", false);
     await buffer.setDisplayKeymaps();
     await nvim.call("nvim_exec_lua", [
-      `require("magenta.keymaps").set_reflections_buffer_keymaps(...)`,
+      `require("magenta.keymaps").set_derived_buffer_keymaps(...)`,
       [buffer.id],
     ]);
     const app = TEA.createApp<undefined>({
       nvim,
       initialModel: undefined,
       View: () =>
-        renderReflectionsOverview({
-          entries: reflectionTree(session, threadId),
+        renderDerivedOverview({
+          entries: derivedTree(session, threadId),
           label,
           onOpen,
           onDelete,
@@ -159,7 +159,7 @@ export class ReflectionsOverview {
       startPos: pos(0 as Row0Indexed, 0),
       endPos: pos(-1 as Row0Indexed, -1),
     });
-    return new ReflectionsOverview(threadId, session, buffer, app, mountedApp);
+    return new DerivedOverview(threadId, session, buffer, app, mountedApp);
   }
 
   render(): void {
@@ -167,7 +167,7 @@ export class ReflectionsOverview {
   }
 
   entryAt(line: number): ReflectionTreeEntry | undefined {
-    return entryAtLine(reflectionTree(this.session, this.threadId), line);
+    return entryAtLine(derivedTree(this.session, this.threadId), line);
   }
 
   async close(): Promise<void> {

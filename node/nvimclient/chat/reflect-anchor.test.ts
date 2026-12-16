@@ -78,7 +78,7 @@ it("visual r creates an unsent reflect thread anchored on the selection", async 
     });
     await driver.nvim.call("nvim_command", ["stopinsert"]);
     // Descend so the reflection is in the left column the driver reads.
-    await driver.magenta.showReflectionsOverview(reflectId);
+    await driver.magenta.showDerivedOverview(reflectId);
 
     await driver.assertDisplayBufferContains(
       "[thread context]\n\nThe user selected:\n> calls itself",
