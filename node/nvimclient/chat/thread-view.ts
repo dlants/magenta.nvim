@@ -990,15 +990,16 @@ function derivedHighlight(
     },
     rowLabel: (ids) => {
       const session = thread.context.chat.session;
-      const sub = ids.reduce(
-        (n, id) => n + reflectionTree(session, id as ThreadId).length,
+      // Resolve the row's ids against the typed child list instead of casting.
+      const children = session
+        .listDerived(thread.id)
+        .filter(({ threadId }) => ids.includes(threadId));
+      const sub = children.reduce(
+        (n, { threadId }) => n + reflectionTree(session, threadId).length,
         0,
       );
       const suffix = sub ? ` (${sub} nested)` : "";
-      const kinds = ids.flatMap((id) => {
-        const origin = session.getOrigin(id as ThreadId);
-        return origin ? [origin.kind] : [];
-      });
+      const kinds = children.map(({ origin }) => origin.kind);
       return [[[`  ↳ ${derivedCountLabel(kinds)}${suffix}`, "Comment"]]];
     },
     bindings: {

@@ -42,12 +42,15 @@ async function awaitRightThread(driver: Driver): Promise<ThreadId> {
       throw new Error("no derived thread shown");
     }
   });
-  return driver.magenta.chat.rightThreadId!;
+  const id = driver.magenta.chat.rightThreadId;
+  if (id === undefined) throw new Error("no derived thread shown");
+  return id;
 }
 
 async function rightInputLines(driver: Driver, id: ThreadId) {
   const buffers = driver.magenta.bufferManager.getThreadBuffers(id);
-  return buffers!.inputBuffer.getLines({
+  if (!buffers) throw new Error(`no buffers registered for thread ${id}`);
+  return buffers.inputBuffer.getLines({
     start: 0 as Row0Indexed,
     end: -1 as Row0Indexed,
   });
@@ -209,6 +212,62 @@ it("the derived overview lists a fork and a reflection, and - pops back", async 
     expect(driver.magenta.chat.state).toMatchObject({
       left: sourceId,
       right: undefined,
+    });
+  });
+});
+it("duplicate detection is per kind: reflect + fork allowed, second fork rejected", async () => {
+  await withDriver({}, async (driver) => {
+    const sourceId = await twoTurns(driver);
+    await visualOn(driver, "France is Paris", "vllllllllllllllr");
+    await awaitRightThread(driver);
+    await driver.nvim.call("nvim_command", ["stopinsert"]);
+    driver.magenta.dispatch({ type: "select-thread-effect", id: sourceId });
+    await driver.wait(200);
+    await visualOn(driver, "France is Paris", "vllllllllllllllF");
+    await pollUntil(() => {
+      if (
+        driver.magenta.chat.session.listDerived(sourceId, "fork").length !== 1
+      )
+        throw new Error("no fork");
+    });
+    await driver.nvim.call("nvim_command", ["stopinsert"]);
+    driver.magenta.dispatch({ type: "select-thread-effect", id: sourceId });
+    await driver.wait(200);
+    await visualOn(driver, "France is Paris", "vllllllllllllllF");
+    await driver.wait(300);
+    const kinds = driver.magenta.chat.session
+      .listDerived(sourceId)
+      .map((d) => d.origin.kind)
+      .sort();
+    expect(kinds).toEqual(["fork", "reflect"]);
+  });
+});
+it("dd on a fork in the derived overview deletes it and clears the source label", async () => {
+  await withDriver({}, async (driver) => {
+    const sourceId = await twoTurns(driver);
+    await visualOn(driver, "France is Paris", "vllllllllllllllF");
+    const forkId = await awaitRightThread(driver);
+    await driver.nvim.call("nvim_command", ["stopinsert"]);
+    await driver.magenta.showReflectionsOverview(sourceId);
+    const display = await pollUntil(() => {
+      const right = driver.magenta.sidebar.getRightWindows();
+      if (!right || right.inputWindow) throw new Error("overview not shown");
+      return right.displayWindow;
+    });
+    await driver.nvim.call("nvim_win_set_cursor", [display.id, [3, 0]]);
+    await driver.nvim.call("nvim_command", ["normal dd"]);
+    await pollUntil(() => {
+      if (driver.magenta.chat.session.getThread(forkId)) {
+        throw new Error("still exists");
+      }
+    });
+    await pollUntil(async () => {
+      const labels = (
+        await driver.getDisplayBuffer().getExtmarks(MAGENTA_REFLECT_NAMESPACE)
+      ).map((m) => m.options.virt_lines?.[0][0][0]);
+      if (labels.some((t) => t?.includes("fork"))) {
+        throw new Error(`labels: ${JSON.stringify(labels)}`);
+      }
     });
   });
 });

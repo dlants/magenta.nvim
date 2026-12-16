@@ -149,6 +149,7 @@ Archive: old archives contain `{ type: "fork", nativeMessageIdx }` / `{ type: "r
   - Normal-mode `F` on a block now forks the whole thread (per plan: same as `r`). Forking at an earlier message requires a visual selection in that message. This drops the old "fork at message under cursor" behavior.
   - `@fork` has no handler anywhere (it's only a completion entry in `keywords.lua`); nothing to route. Cleanup should either wire it to `deriveAndSwitch(source, "fork")` or delete the keyword.
   - `reflections-overview.ts`, `ReflectionsOverview`, `showReflectionsOverview`, `reflectionLabel` and the `:Magenta reflections` command keep their names (Cleanup stage renames them).
+  - Review follow-up: derived-highlight `rowLabel` resolves its ids through `session.listDerived(thread.id)`, so there are no `as ThreadId` casts. `NodeHighlight` was not made generic because that would touch the whole tea highlight layer. `deriveAndSwitch` keeps `anchor?` independent of `kind`: both kinds accept either a selection anchor or no anchor, so a discriminated parameter would add nothing. Added tier-C tests: per-kind duplicate detection (reflect and fork on the same selection both succeed, a second fork is rejected), and `dd` on a fork in the overview deletes it and clears the source's `↳` label. Replaced the test non-null assertions with explicit throws.
 
 ## Cleanup
 
