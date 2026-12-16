@@ -119,7 +119,14 @@ Archive: old archives contain `{ type: "fork", nativeMessageIdx }` / `{ type: "r
 
 - Goal: `thread.derive` op and `derived` state replace the fork/reflect ops and fields.
 - Tests: protocol test that `execute({ type: "thread.derive", kind: "fork" })` returns `Created` and the source's `derived` state lists the child with its kind.
-- Status: Not implemented.
+- Status: Done.
+- Done:
+  - [x] `thread.derive` op (`operations.ts`, `server.ts`) replaces `thread.fork`/`thread.reflect`; routes to `Session.deriveThread`.
+  - [x] `ProtocolThreadState.derived` is now `ReadonlyArray<{ threadId, kind }>` (from `listDerived(id)`), replacing `{ forks, reflections }`. No client code read the old fields.
+  - [x] Client call sites (`chat.ts` `createThread`/`handleForkThread`, `magenta.ts` reflect) send `thread.derive`.
+  - [x] Test in `protocol/server.test.ts` ("thread.derive creates a fork listed in the source's derived state"); unknown-thread error test uses `thread.derive`.
+- Decisions/deviations:
+  - `thread.derive` keeps a transitional optional `nativeMessageIdx` (valid only for `kind: "fork"` with no anchor; routes to `session.forkThread`) because the client's per-message fork (`forkAtMessageAndSwitch` → `handleForkThread`) still cuts at a native index. The client stage should switch it to an anchor and then delete `nativeMessageIdx` from the op and the `forkThread`/`reflectThread` wrappers.
 
 ## Client: single derived UI
 

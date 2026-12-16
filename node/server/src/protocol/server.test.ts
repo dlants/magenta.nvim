@@ -220,7 +220,7 @@ it("approves a pending prompt by id and rejects unknown ids", () =>
       },
       { type: "script.abort", invocationId: "nope" },
       { type: "session.setActiveProfile", sessionId: "s", name: "x" },
-      { type: "thread.fork", threadId: unknown },
+      { type: "thread.derive", threadId: unknown, kind: "fork" },
     ] as const) {
       expect(await server.execute(op as never)).toMatchObject({
         type: "error",
@@ -469,4 +469,19 @@ it("removes a queued entry so it is never delivered", () =>
     expect(sent).toContain("keep-next");
     expect(sent).not.toContain("drop-async");
     await server.dispose();
+  }));
+it("thread.derive creates a fork listed in the source's derived state", () =>
+  withHarness({}, async (h) => {
+    const server = createInProcessServer({ session: h.session });
+    const { id } = await h.createRoot();
+    const result = await server.execute({
+      type: "thread.derive",
+      threadId: id,
+      kind: "fork",
+    });
+    expect(result).toMatchObject({ type: "created" });
+    if (result.type !== "created") throw new Error("not created");
+    expect(server.getState({ type: "thread", threadId: id })?.derived).toEqual([
+      { threadId: result.threadId, kind: "fork" },
+    ]);
   }));

@@ -5,6 +5,7 @@ import type {
 } from "../capabilities/sandbox-violation-handler.ts";
 import { deduplicateViolations } from "../capabilities/sandbox-violation-handler.ts";
 import type {
+  DerivedKind,
   ScriptInvocationId,
   ThreadId,
   ThreadOrigin,
@@ -124,10 +125,7 @@ export type ProtocolThreadState = {
   watchedResources: ReadonlyArray<WatchedResourceView>;
   /** The current run, if any, is the last entry with `type: "running"`. */
   compaction: { runs: ReadonlyArray<CompactionRunState> };
-  derived: {
-    forks: ReadonlyArray<ThreadId>;
-    reflections: ReadonlyArray<ThreadId>;
-  };
+  derived: ReadonlyArray<{ threadId: ThreadId; kind: DerivedKind }>;
 };
 
 export type SessionThreadSummary = {
@@ -334,12 +332,9 @@ export function threadState(
     editedFileGroups: thread.editedFileGroups,
     watchedResources: thread.watchedResources,
     compaction: { runs: compactor?.runs ?? [] },
-    derived: {
-      forks: session.listDerived(thread.id, "fork").map((d) => d.threadId),
-      reflections: session
-        .listDerived(thread.id, "reflect")
-        .map((d) => d.threadId),
-    },
+    derived: session
+      .listDerived(thread.id)
+      .map((d) => ({ threadId: d.threadId, kind: d.origin.kind })),
   };
 }
 

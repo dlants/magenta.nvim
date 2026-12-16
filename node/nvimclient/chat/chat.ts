@@ -1,4 +1,5 @@
 import type {
+  DerivedKind,
   MagentaServer,
   NativeMessageIdx,
   Operation,
@@ -947,7 +948,8 @@ export class Chat {
     op:
       | { type: "thread.create"; agent?: string }
       | {
-          type: "thread.reflect";
+          type: "thread.derive";
+          kind: DerivedKind;
           threadId: ThreadId;
           anchor?: SelectionAnchor;
         },
@@ -1506,7 +1508,8 @@ ${rows}${loadMore}`;
     }
     const sourceThread = sourceWrapper.thread;
     const result = await this.execute({
-      type: "thread.fork",
+      type: "thread.derive",
+      kind: "fork",
       threadId: sourceThreadId,
       ...(truncateAtMessageIdx !== undefined
         ? { nativeMessageIdx: truncateAtMessageIdx }

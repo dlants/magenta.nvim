@@ -622,7 +622,8 @@ export class Magenta {
       return ABORTED;
     }
     const threadId = await this.chat.createThread({
-      type: "thread.reflect",
+      type: "thread.derive",
+      kind: "reflect",
       threadId: sourceThreadId,
       ...(anchor ? { anchor } : {}),
     });

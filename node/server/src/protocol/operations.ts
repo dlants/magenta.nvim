@@ -1,5 +1,6 @@
 import type { ApprovalId } from "../capabilities/sandbox-violation-handler.ts";
 import type {
+  DerivedKind,
   ScriptInvocationId,
   SelectionAnchor,
   ThreadId,
@@ -16,11 +17,14 @@ import type { ProtocolSubmissionResult } from "./state.ts";
 export type Operation =
   | { type: "thread.create"; sessionId: SessionId; agent?: string }
   | {
-      type: "thread.fork";
+      type: "thread.derive";
       threadId: ThreadId;
+      kind: DerivedKind;
+      anchor?: SelectionAnchor;
+      /** Transitional: the client's per-message fork still cuts at a native
+       * index. Only valid with `kind: "fork"` and no anchor. */
       nativeMessageIdx?: NativeMessageIdx;
     }
-  | { type: "thread.reflect"; threadId: ThreadId; anchor?: SelectionAnchor }
   | { type: "thread.delete"; threadId: ThreadId }
   | {
       type: "thread.rewind";
@@ -92,8 +96,7 @@ export type OperationError = { type: "error"; message: string };
  * the thread's unsent queued input, rendered as text. */
 export type OperationSuccessMap = {
   "thread.create": Created | Aborted;
-  "thread.fork": Created | Aborted;
-  "thread.reflect": Created | Aborted;
+  "thread.derive": Created | Aborted;
   "thread.delete": Ok;
   "thread.rewind": Ok;
   "thread.submit": Submitted | { type: "queued" };

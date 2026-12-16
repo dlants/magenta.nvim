@@ -285,10 +285,21 @@ export function createInProcessServer({
           : session.createRootThread()),
       );
     },
-    "thread.fork": async (op) =>
-      created(await session.forkThread(op.threadId, op.nativeMessageIdx)),
-    "thread.reflect": async (op) =>
-      created(await session.reflectThread(op.threadId, op.anchor)),
+    "thread.derive": async (op) => {
+      if (op.nativeMessageIdx !== undefined) {
+        if (op.kind !== "fork" || op.anchor) {
+          throw new Error(
+            "nativeMessageIdx is only valid for anchorless forks",
+          );
+        }
+        return created(
+          await session.forkThread(op.threadId, op.nativeMessageIdx),
+        );
+      }
+      return created(
+        await session.deriveThread(op.threadId, op.kind, op.anchor),
+      );
+    },
     "thread.rewind": async (op) => {
       await readyThread(op.threadId).rewind(op.nativeMessageIdx);
       return ok;
