@@ -285,7 +285,7 @@ it("forked thread inherits parent's discovered context files", () =>
     const { id, thread } = await h.createRoot();
     await addFile(h, thread, "/project/nested/dir/file.txt");
     await waitForPaths(thread, ["nested/context.md"]);
-    const fork = h.thread(await created(h.session.forkThread(id)));
+    const fork = h.thread(await created(h.session.deriveThread(id, "fork")));
     expect(relPaths(fork)).toEqual(
       expect.arrayContaining(["nested/dir/file.txt", "nested/context.md"]),
     );

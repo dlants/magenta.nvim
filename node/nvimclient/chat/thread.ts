@@ -3,6 +3,7 @@ import type {
   CompactionRunId,
   ContextFiles,
   DeferredDelivery,
+  DerivedKind,
   Environment,
   MagentaServer,
   MCPToolManagerImpl,
@@ -177,12 +178,8 @@ export type Msg =
       type: "toggle-sandbox-bypass";
     }
   | {
-      type: "fork-message";
-      nativeMessageIdx: NativeMessageIdx;
-      prepopulate?: string[];
-    }
-  | {
-      type: "reflect-selection";
+      type: "derive";
+      kind: DerivedKind;
       anchor?: SelectionAnchor;
     }
   | {
@@ -756,8 +753,7 @@ export class NvimThread {
         });
         return;
 
-      case "fork-message":
-      case "reflect-selection":
+      case "derive":
         // Handled at the Magenta dispatch level; ignored here.
         return;
 

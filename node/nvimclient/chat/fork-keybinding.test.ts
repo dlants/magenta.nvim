@@ -1,22 +1,16 @@
-import type { ToolName, ToolRequestId } from "@magenta/server";
+import type { ThreadId, ToolName, ToolRequestId } from "@magenta/server";
 import { expect, it } from "vitest";
+import { MAGENTA_REFLECT_NAMESPACE } from "../nvim/buffer.ts";
 import { getCurrentWindow } from "../nvim/nvim.ts";
-import { leftThread, serverThread } from "../test/left-thread.ts";
+import type { Row0Indexed } from "../nvim/window.ts";
+import type { NvimDriver as Driver } from "../test/driver.ts";
+import { serverThread } from "../test/left-thread.ts";
 import { withDriver } from "../test/preamble.ts";
 import { pollUntil } from "../utils/async.ts";
-import type { NvimThread } from "./thread.ts";
-
-/** The fork marker lands in the cloned history at fork time, where it merges
- * into whatever the user sends next. */
-function expectForkNotificationQueued(thread: NvimThread): void {
-  expect(JSON.stringify(serverThread(thread).getProviderMessages())).toContain(
-    "<fork-notification>",
-  );
-}
 
 /** The cloned history without the seam notice the fork opens with. */
-function forkedMessages(thread: NvimThread) {
-  return serverThread(thread)
+function forkedMessages(driver: Driver, id: ThreadId) {
+  return serverThread(driver.magenta.chat.getThread(id))
     .getProviderMessages()
     .filter(
       (m) =>
@@ -25,114 +19,126 @@ function forkedMessages(thread: NvimThread) {
     );
 }
 
-it("normal mode F on a previous assistant message creates a fork ending there", async () => {
+async function visualOn(driver: Driver, text: string, keys: string) {
+  const { displayWindow } = driver.getVisibleState();
+  const lines = await driver.getDisplayBuffer().getLines({
+    start: 0 as Row0Indexed,
+    end: -1 as Row0Indexed,
+  });
+  const row = lines.findIndex((l: string) => l.includes(text));
+  if (row === -1) throw new Error(`${text} not in display buffer`);
+  const col = Buffer.from(lines[row]).indexOf(text);
+  await driver.nvim.call("nvim_set_current_win", [displayWindow.id]);
+  await driver.nvim.call("nvim_win_set_cursor", [
+    displayWindow.id,
+    [row + 1, col],
+  ]);
+  await driver.nvim.call("nvim_command", [`normal ${keys}`]);
+}
+
+async function awaitRightThread(driver: Driver): Promise<ThreadId> {
+  await pollUntil(() => {
+    if (driver.magenta.chat.rightThreadId === undefined) {
+      throw new Error("no derived thread shown");
+    }
+  });
+  return driver.magenta.chat.rightThreadId!;
+}
+
+async function rightInputLines(driver: Driver, id: ThreadId) {
+  const buffers = driver.magenta.bufferManager.getThreadBuffers(id);
+  return buffers!.inputBuffer.getLines({
+    start: 0 as Row0Indexed,
+    end: -1 as Row0Indexed,
+  });
+}
+
+async function twoTurns(driver: Driver) {
+  await driver.showSidebar();
+  await driver.inputMagentaText("What is the capital of France?");
+  await driver.send();
+  (await driver.mockAnthropic.awaitPendingStream()).respond({
+    stopReason: "end_turn",
+    text: "The capital of France is Paris.",
+    toolRequests: [],
+  });
+  await driver.inputMagentaText("What about Germany?");
+  await driver.send();
+  (await driver.mockAnthropic.awaitPendingStream()).respond({
+    stopReason: "end_turn",
+    text: "The capital of Germany is Berlin.",
+    toolRequests: [],
+  });
+  await driver.assertDisplayBufferContains("Berlin.");
+  await driver.wait(200);
+  return driver.magenta.chat.leftThreadId!;
+}
+
+it("visual F opens a derived fork in the right pane with the quoted selection", async () => {
   await withDriver({}, async (driver) => {
-    await driver.showSidebar();
-    const visibleState = driver.getVisibleState();
-    const inputWindow = visibleState.inputWindow;
-
-    await driver.inputMagentaText("What is the capital of France?");
-    await driver.send();
-
-    const r1 = await driver.mockAnthropic.awaitPendingStream();
-    r1.respond({
-      stopReason: "end_turn",
-      text: "The capital of France is Paris.",
-      toolRequests: [],
+    const sourceId = await twoTurns(driver);
+    const requestsBefore = driver.mockAnthropic.mockClient.streams.length;
+    await visualOn(driver, "France is Paris", "vllllllllllllllF");
+    const forkId = await awaitRightThread(driver);
+    expect(driver.magenta.chat.leftThreadId).toBe(sourceId);
+    expect(driver.magenta.chat.session.getOrigin(forkId)).toEqual({
+      type: "derived",
+      kind: "fork",
+      sourceThreadId: sourceId,
+      anchor: {
+        messageIdx: 1,
+        contentIdx: 0,
+        selectionText: "France is Paris",
+      },
     });
-
-    await driver.inputMagentaText("What about Germany?");
-    await driver.send();
-
-    const r2 = await driver.mockAnthropic.awaitPendingStream();
-    r2.respond({
-      stopReason: "end_turn",
-      text: "The capital of Germany is Berlin.",
-      toolRequests: [],
+    // Cut after the anchored assistant message; the selection is not in it.
+    const messages = forkedMessages(driver, forkId);
+    expect(messages).toHaveLength(2);
+    expect(JSON.stringify(messages)).not.toContain("Germany");
+    expect(driver.mockAnthropic.mockClient.streams.length).toBe(requestsBefore);
+    await pollUntil(async () => {
+      const lines = await rightInputLines(driver, forkId);
+      if (lines[0] !== "> France is Paris") {
+        throw new Error(`input: ${JSON.stringify(lines)}`);
+      }
     });
+    await pollUntil(async () => {
+      const currentWin = await getCurrentWindow(driver.nvim);
+      const rightInput = driver.magenta.sidebar.getRightWindows()?.inputWindow;
+      if (!rightInput || currentWin.id !== rightInput.id) {
+        throw new Error("cursor not in the right input");
+      }
+    });
+    await driver.nvim.call("nvim_command", ["stopinsert"]);
+    // The source shows the fork highlight with its kind label.
+    await pollUntil(async () => {
+      const labels = (
+        await driver.getDisplayBuffer().getExtmarks(MAGENTA_REFLECT_NAMESPACE)
+      ).map((m) => m.options.virt_lines?.[0][0][0]);
+      if (!labels.some((t) => t?.includes("↳ ↰ 1 fork"))) {
+        throw new Error(`labels: ${JSON.stringify(labels)}`);
+      }
+    });
+  });
+});
 
-    const originalThreadId = driver.magenta.chat.state.left;
-
+it("normal F forks the whole thread with an empty input", async () => {
+  await withDriver({}, async (driver) => {
+    await twoTurns(driver);
     await driver.pressOnDisplayMessage("The capital of France is Paris.", "F");
-
-    await pollUntil(() => {
-      if (driver.magenta.chat.state.left === originalThreadId) {
-        throw new Error("Still on original thread");
-      }
-    });
-
-    const newThread = leftThread(driver.magenta.chat);
-    expect(newThread.id).not.toBe(originalThreadId);
-
-    // The new thread should have native messages [user, assistant], plus the
-    // seam notice the fork opens with.
-    expect(forkedMessages(newThread)).toHaveLength(2);
-    expectForkNotificationQueued(newThread);
-
-    // Input buffer should be empty
-    const inputBuffer = driver.getInputBuffer();
-    const lines = await inputBuffer.getLines({
-      start: 0 as never,
-      end: -1 as never,
-    });
-    expect(lines).toEqual([""]);
-
-    // Cursor should be in input window
-    const currentWin = await getCurrentWindow(driver.nvim);
-    expect(currentWin.id).toBe(inputWindow.id);
+    const forkId = await awaitRightThread(driver);
+    expect(forkedMessages(driver, forkId)).toHaveLength(4);
+    expect(await rightInputLines(driver, forkId)).toEqual([""]);
   });
 });
 
-it("normal mode F on a user message keeps that user message", async () => {
-  await withDriver({}, async (driver) => {
-    await driver.showSidebar();
-
-    await driver.inputMagentaText("What is the capital of France?");
-    await driver.send();
-
-    const r1 = await driver.mockAnthropic.awaitPendingStream();
-    r1.respond({
-      stopReason: "end_turn",
-      text: "The capital of France is Paris.",
-      toolRequests: [],
-    });
-
-    await driver.inputMagentaText("What about Germany?");
-    await driver.send();
-
-    const r2 = await driver.mockAnthropic.awaitPendingStream();
-    r2.respond({
-      stopReason: "end_turn",
-      text: "The capital of Germany is Berlin.",
-      toolRequests: [],
-    });
-
-    const originalThreadId = driver.magenta.chat.state.left;
-
-    await driver.pressOnDisplayMessage("What about Germany?", "F");
-
-    await pollUntil(() => {
-      if (driver.magenta.chat.state.left === originalThreadId) {
-        throw new Error("Still on original thread");
-      }
-    });
-
-    const newThread = leftThread(driver.magenta.chat);
-    expect(forkedMessages(newThread)).toHaveLength(3);
-    expectForkNotificationQueued(newThread);
-  });
-});
-
-it("normal mode F on assistant message with tool_use extends to keep tool_result", async () => {
+it("visual F on an assistant message with tool_use keeps the tool_result", async () => {
   await withDriver({}, async (driver) => {
     driver.mockSandbox.setState({ status: "ready" });
     await driver.showSidebar();
-
     await driver.inputMagentaText("Read poem.txt");
     await driver.send();
-
-    const r1 = await driver.mockAnthropic.awaitPendingStream();
-    r1.respond({
+    (await driver.mockAnthropic.awaitPendingStream()).respond({
       stopReason: "tool_use",
       text: "I'll read poem.txt for you.",
       toolRequests: [
@@ -146,182 +152,63 @@ it("normal mode F on assistant message with tool_use extends to keep tool_result
         },
       ],
     });
-
-    // Wait for tool to execute and the next request (with result) to be pending
-    const r2 = await driver.mockAnthropic.awaitPendingStream();
-    r2.respond({
+    (await driver.mockAnthropic.awaitPendingStream()).respond({
       stopReason: "end_turn",
       text: "Done reading the poem.",
       toolRequests: [],
     });
-
     await driver.assertDisplayBufferContains("Done reading the poem.");
-
-    const originalThreadId = driver.magenta.chat.state.left;
-
-    // Fork at the assistant message that contains the tool_use
-    await driver.pressOnDisplayMessage("I'll read poem.txt for you.", "F");
-
-    await pollUntil(() => {
-      if (driver.magenta.chat.state.left === originalThreadId) {
-        throw new Error("Still on original thread");
-      }
-    });
-
-    const newThread = leftThread(driver.magenta.chat);
-    const messages = serverThread(newThread).getProviderMessages();
-
-    // Per the truncate algorithm, when forking at the assistant tool_use
-    // message, we extend forward through the run of consecutive user
-    // messages (tool_result + any trailing system_reminder messages),
-    // so the assistant follow-up (e.g. "Done reading the poem.") is dropped.
-    expect(messages[0].role).toBe("user");
-    expect(messages[1].role).toBe("assistant");
-    expect(messages[messages.length - 1].role).toBe("user");
-
-    // The assistant follow-up "Done reading the poem." should be dropped.
-    const containsDone = messages.some(
-      (m) =>
-        m.role === "assistant" &&
-        m.content.some(
-          (c) => c.type === "text" && c.text.includes("Done reading"),
-        ),
-    );
-    expect(containsDone).toBe(false);
-
-    // The assistant message at index 1 still has the tool_use.
-    const assistantContent = messages[1].content;
-    expect(assistantContent.some((c) => c.type === "tool_use")).toBe(true);
-
-    // The tool_result is preserved in one of the user messages after.
-    const hasToolResult = messages
-      .slice(2)
-      .some((m) => m.content.some((c) => c.type === "tool_result"));
-    expect(hasToolResult).toBe(true);
+    await driver.wait(200);
+    await visualOn(driver, "read poem.txt for", "vlllF");
+    const forkId = await awaitRightThread(driver);
+    const messages = forkedMessages(driver, forkId);
+    expect(messages[1].content.some((c) => c.type === "tool_use")).toBe(true);
+    expect(
+      messages
+        .slice(2)
+        .some((m) => m.content.some((c) => c.type === "tool_result")),
+    ).toBe(true);
+    expect(JSON.stringify(messages)).not.toContain("Done reading");
   });
 });
 
-it("F on first user message keeps just that message and resets input", async () => {
+it("the derived overview lists a fork and a reflection, and - pops back", async () => {
   await withDriver({}, async (driver) => {
-    await driver.showSidebar();
-
-    await driver.inputMagentaText("Hello");
-    await driver.send();
-
-    const r1 = await driver.mockAnthropic.awaitPendingStream();
-    r1.respond({
-      stopReason: "end_turn",
-      text: "Hi there!",
-      toolRequests: [],
-    });
-
-    const originalThreadId = driver.magenta.chat.state.left;
-    await driver.pressOnDisplayMessage("Hello", "F");
-
+    const sourceId = await twoTurns(driver);
+    await visualOn(driver, "France is Paris", "vllllllllllllllF");
+    const forkId = await awaitRightThread(driver);
+    await driver.nvim.call("nvim_command", ["stopinsert"]);
+    driver.magenta.dispatch({ type: "select-thread-effect", id: sourceId });
+    await driver.wait(200);
+    await visualOn(driver, "Germany is Berlin", "vllllllllllllllllr");
     await pollUntil(() => {
-      if (driver.magenta.chat.state.left === originalThreadId) {
-        throw new Error("Still on original thread");
-      }
+      const id = driver.magenta.chat.rightThreadId;
+      if (id === undefined || id === forkId) throw new Error("no reflection");
     });
-
-    const newThread = leftThread(driver.magenta.chat);
-    const messages = forkedMessages(newThread);
-    expect(messages).toHaveLength(1);
-    expect(messages[0].role).toBe("user");
-    expectForkNotificationQueued(newThread);
-
-    const inputBuffer = driver.getInputBuffer();
-    const lines = await inputBuffer.getLines({
-      start: 0 as never,
-      end: -1 as never,
+    await driver.nvim.call("nvim_command", ["stopinsert"]);
+    const derived = driver.magenta.chat.session.listDerived(sourceId);
+    expect(derived.map((d) => d.origin.kind).sort()).toEqual([
+      "fork",
+      "reflect",
+    ]);
+    await driver.magenta.showReflectionsOverview(sourceId);
+    expect(driver.magenta.chat.state).toMatchObject({
+      left: sourceId,
+      right: { type: "derived-overview" },
     });
-    expect(lines).toEqual([""]);
-  });
-});
-
-it("visual mode F includes selection as a markdown blockquote", async () => {
-  await withDriver({}, async (driver) => {
-    await driver.showSidebar();
-
-    await driver.inputMagentaText("What is the capital of France?");
-    await driver.send();
-
-    const r1 = await driver.mockAnthropic.awaitPendingStream();
-    r1.respond({
-      stopReason: "end_turn",
-      text: "The capital of France is Paris.",
-      toolRequests: [],
+    // Opening the fork shows it beside its source; `-` pops one level.
+    driver.magenta.dispatch({ type: "select-thread-effect", id: forkId });
+    expect(driver.magenta.chat.state).toMatchObject({
+      left: sourceId,
+      right: { type: "derived", threadId: forkId },
     });
-
-    await driver.inputMagentaText("What about Germany?");
-    await driver.send();
-
-    const r2 = await driver.mockAnthropic.awaitPendingStream();
-    r2.respond({
-      stopReason: "end_turn",
-      text: "The capital of Germany is Berlin.",
-      toolRequests: [],
+    driver.magenta.dispatch({
+      type: "chat-msg",
+      msg: { type: "derived-navigate-up" },
     });
-
-    const originalThreadId = driver.magenta.chat.state.left;
-
-    await driver.pressOnDisplayMessageWithSelection(
-      "The capital of Germany is Berlin.",
-      "F",
-      ["capital of Germany"],
-    );
-
-    await pollUntil(() => {
-      if (driver.magenta.chat.state.left === originalThreadId) {
-        throw new Error("Still on original thread");
-      }
+    expect(driver.magenta.chat.state).toMatchObject({
+      left: sourceId,
+      right: undefined,
     });
-
-    const inputBuffer = driver.getInputBuffer();
-    const lines = await inputBuffer.getLines({
-      start: 0 as never,
-      end: -1 as never,
-    });
-    expect(lines[0]).toBe("> capital of Germany");
-    expect(lines[lines.length - 1]).toBe("");
-  });
-});
-
-it("multi-line visual selection produces a multi-line quote", async () => {
-  await withDriver({}, async (driver) => {
-    await driver.showSidebar();
-
-    await driver.inputMagentaText("Tell me a haiku");
-    await driver.send();
-
-    const r1 = await driver.mockAnthropic.awaitPendingStream();
-    r1.respond({
-      stopReason: "end_turn",
-      text: "Line one of the poem\nLine two of the poem",
-      toolRequests: [],
-    });
-
-    const originalThreadId = driver.magenta.chat.state.left;
-
-    await driver.pressOnDisplayMessageWithSelection(
-      "Line one of the poem",
-      "F",
-      ["Line one of the poem", "Line two of the poem"],
-    );
-
-    await pollUntil(() => {
-      if (driver.magenta.chat.state.left === originalThreadId) {
-        throw new Error("Still on original thread");
-      }
-    });
-
-    const inputBuffer = driver.getInputBuffer();
-    const lines = await inputBuffer.getLines({
-      start: 0 as never,
-      end: -1 as never,
-    });
-    expect(lines[0]).toBe("> Line one of the poem");
-    expect(lines[1]).toBe("> Line two of the poem");
-    expect(lines[lines.length - 1]).toBe("");
   });
 });

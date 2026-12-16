@@ -287,8 +287,6 @@ export function createInProcessServer({
     },
     "thread.derive": async (op) =>
       created(await session.deriveThread(op.threadId, op.kind, op.anchor)),
-    "thread.forkAtIndex": async (op) =>
-      created(await session.forkThread(op.threadId, op.nativeMessageIdx)),
     "thread.rewind": async (op) => {
       await readyThread(op.threadId).rewind(op.nativeMessageIdx);
       return ok;

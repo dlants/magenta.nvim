@@ -165,14 +165,3 @@ it("empty-thread forks have no anchor message; reflects and bad anchors throw", 
       }),
     ).toThrow(/Anchor message 5 not found/);
   }));
-it("forkThread at a native index anchors to the last message at or before it", () =>
-  withHarness({}, async (h) => {
-    const { id, thread } = await h.createRoot();
-    await exchange(h, thread, "first", "one");
-    const mid = thread.nativeMessageIdx;
-    await exchange(h, thread, "second", "two");
-    const forkId = await created(h.session.forkThread(id, mid));
-    expect(h.session.getOrigin(forkId)?.anchor).toEqual({ messageIdx: 1 });
-    const first = await created(h.session.forkThread(id, 0 as typeof mid));
-    expect(h.session.getOrigin(first)?.anchor).toEqual({ messageIdx: 0 });
-  }));

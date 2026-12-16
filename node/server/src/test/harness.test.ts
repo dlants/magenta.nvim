@@ -35,7 +35,7 @@ it("forks a thread with its history", () =>
     stream.streamText("answer");
     stream.finishResponse("end_turn");
     await done;
-    const forkId = await created(h.session.forkThread(id));
+    const forkId = await created(h.session.deriveThread(id, "fork"));
     const fork = h.thread(forkId);
 
     expect(fork.getProviderMessages().slice(0, -1)).toEqual(

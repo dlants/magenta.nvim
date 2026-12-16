@@ -25,8 +25,9 @@ async function setup(
   await driver.assertDisplayBufferContains("Because.");
   const source = driver.magenta.chat.leftThreadId!;
   const child =
-    await driver.magenta.serverInternals.internals.session.reflectThread(
+    await driver.magenta.serverInternals.internals.session.deriveThread(
       source,
+      "reflect",
       {
         messageIdx: 1 as MessageIdx,
         contentIdx: 0 as ContentBlockIdx,
@@ -220,7 +221,7 @@ it("entering right-column windows does not change the panes", async () => {
     const expected = {
       state: "thread-selected",
       left: source,
-      right: { type: "reflection", threadId: child },
+      right: { type: "derived", threadId: child },
     };
     expect(driver.magenta.chat.state).toEqual(expected);
     for (const win of [display, input, display]) {
@@ -239,7 +240,7 @@ it("entering right-column windows does not change the panes", async () => {
     expect(driver.magenta.chat.state).toEqual({
       state: "thread-selected",
       left: source,
-      right: { type: "reflections-overview" },
+      right: { type: "derived-overview" },
     });
   });
 });

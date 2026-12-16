@@ -8,6 +8,7 @@ import {
   type ContentBlockIdx,
   compactionRunChunkIndex,
   compactionRunThreadIds,
+  type DerivedKind,
   displayPath,
   type EditedFileGroup,
   formatToolSpec,
@@ -54,7 +55,7 @@ import {
 } from "../render-tools/index.ts";
 import { renderStreamdedTool } from "../render-tools/streaming.ts";
 import { spinnerFrame } from "../spinner.ts";
-import { isRangeWithinNode } from "../tea/bindings.ts";
+import { type BoundBindingCtx, isRangeWithinNode } from "../tea/bindings.ts";
 import type { Dispatch } from "../tea/tea.ts";
 import {
   d,
@@ -635,35 +636,8 @@ ${contextFilesView(contextFilesData(thread), contextViewCtx(thread), {
 
   // Helper to check if a message is composed entirely of auto-generated content
 
-  const renderForkIndicator = (fork: {
-    childThreadId: ThreadId;
-    atMessageIdx: MessageIdx;
-  }) =>
-    withBindings(
-      withExtmark(d`↳ forked to thread ${fork.childThreadId.slice(-8)}\n`, {
-        hl_group: "@comment",
-      }),
-      {
-        "<CR>": () =>
-          thread.context.dispatch({
-            type: "select-thread-effect",
-            id: fork.childThreadId,
-          }),
-      },
-    );
-
   const session = thread.context.chat.session;
-  const forkedTo = session.listDerived(thread.id, "fork").flatMap((d) =>
-    d.origin.anchor.messageIdx === undefined
-      ? []
-      : [
-          {
-            childThreadId: d.threadId,
-            atMessageIdx: d.origin.anchor.messageIdx,
-          },
-        ],
-  );
-  const reflections = session.listDerived(thread.id, "reflect");
+  const reflections = session.listDerived(thread.id);
   const reflectionsFor = (
     messageIdx: MessageIdx,
     contentIdx: ContentBlockIdx,
@@ -677,22 +651,28 @@ ${contextFilesView(contextFilesData(thread), contextViewCtx(thread), {
       )
       .flatMap(({ threadId, origin }) =>
         isSelectionAnchor(origin.anchor)
-          ? [reflectionHighlight(thread, threadId, origin.anchor.selectionText)]
+          ? [
+              derivedHighlight(
+                thread,
+                threadId,
+                origin.kind,
+                origin.anchor.selectionText,
+              ),
+            ]
           : [],
       );
   const messageReflectionsAt = (messageIdx: number) => {
-    const ids = reflections
-      .filter(
-        ({ origin }) =>
-          !isSelectionAnchor(origin.anchor) &&
-          origin.anchor.messageIdx === messageIdx,
-      )
-      .map(({ threadId }) => threadId);
+    const entries = reflections.filter(
+      ({ origin }) =>
+        !isSelectionAnchor(origin.anchor) &&
+        origin.anchor.messageIdx === messageIdx,
+    );
+    const ids = entries.map(({ threadId }) => threadId);
     if (ids.length === 0) return d``;
     const [only] = ids;
     return withBindings(
       withExtmark(
-        d`↳ ${String(ids.length)} reflection${ids.length === 1 ? "" : "s"}\n`,
+        d`↳ ${derivedCountLabel(entries.map(({ origin }) => origin.kind))}\n`,
         { hl_group: "@comment" },
       ),
       {
@@ -700,26 +680,11 @@ ${contextFilesView(contextFilesData(thread), contextViewCtx(thread), {
           thread.context.dispatch(
             ids.length === 1 && only
               ? { type: "select-thread-effect", id: only }
-              : { type: "show-reflections-overview", threadId: thread.id },
+              : { type: "show-derived-overview", threadId: thread.id },
           ),
       },
     );
   };
-  const forkedToAtIdx = (messageIdx: number) => {
-    const forks = forkedTo.filter((fork) => fork.atMessageIdx === messageIdx);
-    return forks.length > 0
-      ? d`${forks.map((fork) => renderForkIndicator(fork))}`
-      : d``;
-  };
-
-  // Forks whose atMessageIdx is past the last rendered message are appended at
-  // the end so they aren't lost.
-  const trailingForkedToView =
-    forkedTo.filter((fork) => fork.atMessageIdx >= messages.length).length > 0
-      ? d`\n${forkedTo
-          .filter((fork) => fork.atMessageIdx >= messages.length)
-          .map((fork) => renderForkIndicator(fork))}`
-      : d``;
   // (tool results, system reminders, context updates) — used to suppress the
   // "# user:" header for messages that contain no user-authored text.
   const isToolResultOnlyMessage = (msg: ProviderMessage): boolean =>
@@ -864,7 +829,7 @@ ${contentView}`;
         })
       : messageBody;
 
-    return d`${renderedBody}${editsAt(messageIdx)}${forkedToAtIdx(messageIdx)}${messageReflectionsAt(messageIdx)}`;
+    return d`${renderedBody}${editsAt(messageIdx)}${messageReflectionsAt(messageIdx)}`;
   });
 
   const streamingBlockView = streamingBlock(loopState)
@@ -911,7 +876,6 @@ ${streamingBlockView}\
 ${fileSupervisorView}\
 ${sandboxView}\
 ${pendingMessagesView}${pendingNextMessagesView}\
-${trailingForkedToView}\
 ${editsAt(-1)}
 ${statusView}${bottomSeparatorView}${watchedResourcesView}`;
 };
@@ -938,43 +902,38 @@ function renderMessageContent(
   );
   // Wrap the inner block in a fresh `d` node so that its own bindings (e.g.
   // <CR> to expand a thinking block) live on a child node and continue to
-  // take precedence per getBindings' "most specific wins" traversal. The F
-  // binding lives on the outer wrapper.
-  const wrapper = withBindings(d`${inner}`, {
-    F: (ctx) =>
-      dispatch({
-        type: "fork-message",
-        nativeMessageIdx: content.nativeMessageIdx,
-        ...(ctx.selection ? { prepopulate: ctx.selection.lines } : {}),
-      }),
-    dd: () =>
-      dispatch({
-        type: "rewind-message",
-        nativeMessageIdx: rewindIdxFor(thread, content),
-      }),
-    r: (ctx) => {
+  // take precedence per getBindings' "most specific wins" traversal. The F/r
+  // bindings live on the outer wrapper.
+  const derive =
+    (kind: DerivedKind) =>
+    (ctx: BoundBindingCtx): void => {
       const range = ctx.selection?.range;
       if (!ctx.selection) {
-        dispatch({ type: "reflect-selection" });
+        dispatch({ type: "derive", kind });
         return;
       }
       if (!range) return;
       if (!isRangeWithinNode(range, ctx.node)) {
         notify(
           thread.context.nvim,
-          "Reflection selections must lie within a single content block.",
+          "Selections must lie within a single content block.",
         ).catch(() => {});
         return;
       }
       dispatch({
-        type: "reflect-selection",
-        anchor: {
-          messageIdx,
-          contentIdx,
-          selectionText: range.text,
-        },
+        type: "derive",
+        kind,
+        anchor: { messageIdx, contentIdx, selectionText: range.text },
       });
-    },
+    };
+  const wrapper = withBindings(d`${inner}`, {
+    F: derive("fork"),
+    dd: () =>
+      dispatch({
+        type: "rewind-message",
+        nativeMessageIdx: rewindIdxFor(thread, content),
+      }),
+    r: derive("reflect"),
   });
   return withHighlights(wrapper, highlights);
 }
@@ -992,9 +951,22 @@ function reflectionLabel(thread: NvimThread, childId: ThreadId): string {
   return `${n} message${n === 1 ? "" : "s"}`;
 }
 
-function reflectionHighlight(
+const DERIVED_ICON: Record<DerivedKind, string> = { reflect: "💭", fork: "↰" };
+
+function derivedCountLabel(kinds: DerivedKind[]): string {
+  const icons = [...new Set(kinds)].map((k) => DERIVED_ICON[k]).join("");
+  const word = kinds.every((k) => k === "reflect")
+    ? "reflection"
+    : kinds.every((k) => k === "fork")
+      ? "fork"
+      : "derived thread";
+  return `${icons} ${kinds.length} ${word}${kinds.length === 1 ? "" : "s"}`;
+}
+
+function derivedHighlight(
   thread: NvimThread,
   childId: ThreadId,
+  kind: DerivedKind,
   selectionText: DisplayBufferText,
 ): NodeHighlight {
   const label = reflectionLabel(thread, childId);
@@ -1012,7 +984,9 @@ function reflectionHighlight(
           : "MagentaReflect",
     },
     fallback: {
-      virt_lines: [[[`  reflection → ${quoted} (${label})`, "Comment"]]],
+      virt_lines: [
+        [[`  ${DERIVED_ICON[kind]} ${kind} → ${quoted} (${label})`, "Comment"]],
+      ],
     },
     rowLabel: (ids) => {
       const session = thread.context.chat.session;
@@ -1020,12 +994,12 @@ function reflectionHighlight(
         (n, id) => n + reflectionTree(session, id as ThreadId).length,
         0,
       );
-      const plural = (n: number, word: string) =>
-        `${n} ${word}${n === 1 ? "" : "s"}`;
-      const suffix = sub ? ` (${plural(sub, "sub-reflection")})` : "";
-      return [
-        [[`  ↳ ${plural(ids.length, "reflection")}${suffix}`, "Comment"]],
-      ];
+      const suffix = sub ? ` (${sub} nested)` : "";
+      const kinds = ids.flatMap((id) => {
+        const origin = session.getOrigin(id as ThreadId);
+        return origin ? [origin.kind] : [];
+      });
+      return [[[`  ↳ ${derivedCountLabel(kinds)}${suffix}`, "Comment"]]];
     },
     bindings: {
       // Until the two-column layout lands, showing a reflection replaces the

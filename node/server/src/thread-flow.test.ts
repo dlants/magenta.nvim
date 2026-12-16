@@ -4,7 +4,7 @@ import type { MockStream } from "./providers/mock-anthropic-client.ts";
 import { parseDelivery, renderPending } from "./submission/index.ts";
 import { shellResult } from "./test/fakes.ts";
 import { type Harness, withHarness } from "./test/harness.ts";
-import { created } from "./test-helpers.ts";
+import { created, lastMessageAnchor } from "./test-helpers.ts";
 import type { Thread } from "./thread.ts";
 import { activityLabel } from "./thread-state.ts";
 import type { ToolName, ToolRequestId } from "./tool-types.ts";
@@ -166,14 +166,14 @@ it("forks a thread with multiple messages into a new thread", () =>
       "What is the capital of France?",
       "The capital of France is Paris.",
     );
-    const forkPoint = thread.nativeMessageIdx;
+    const forkPoint = lastMessageAnchor(thread);
     await exchange(
       h,
       thread,
       "What about Germany?",
       "The capital of Germany is Berlin.",
     );
-    const forkId = await created(h.session.forkThread(id, forkPoint));
+    const forkId = await created(h.session.deriveThread(id, "fork", forkPoint));
     const fork = h.thread(forkId);
 
     const done = h.send(fork, "Tell me about Italy");
@@ -402,10 +402,10 @@ it("forks a thread while streaming without aborting source", () =>
   withHarness({}, async (h) => {
     const { id, thread } = await h.createRoot();
     await exchange(h, thread, "What is 2+2?", "2+2 equals 4.");
-    const forkPoint = thread.nativeMessageIdx;
+    const forkPoint = lastMessageAnchor(thread);
     void h.send(thread, "What about 3+3?");
     const streaming = await h.nextStream();
-    const forkId = await created(h.session.forkThread(id, forkPoint));
+    const forkId = await created(h.session.deriveThread(id, "fork", forkPoint));
     const fork = h.thread(forkId);
 
     expect(streaming.aborted).toBe(false);
@@ -428,7 +428,7 @@ it("forks a thread while waiting for tool use without aborting source", () =>
     });
     await pendingShell(h);
     expect(activityLabel(thread.state)).toBe("running_tools");
-    const forkId = await created(h.session.forkThread(id));
+    const forkId = await created(h.session.deriveThread(id, "fork"));
     const fork = h.thread(forkId);
 
     void h.send(fork, "Do something else instead");

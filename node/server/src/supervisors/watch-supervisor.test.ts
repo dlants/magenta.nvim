@@ -8,7 +8,12 @@ import type { MockStream } from "../providers/mock-anthropic-client.ts";
 import type { NativeMessageIdx } from "../providers/provider-types.ts";
 import { FakeWatcherTransport } from "../test/fakes.ts";
 import { type Harness, withHarness } from "../test/harness.ts";
-import { created, noopLogger, setLastAttentionTime } from "../test-helpers.ts";
+import {
+  created,
+  lastMessageAnchor,
+  noopLogger,
+  setLastAttentionTime,
+} from "../test-helpers.ts";
 import type { Thread } from "../thread.ts";
 import type { ToolName, ToolRequestId } from "../tool-types.ts";
 import { Defer, pollUntil } from "../utils/async.ts";
@@ -259,11 +264,11 @@ it("forks diff against the blob seen at the fork point", () =>
     h.host.watchers.push("gh", active("v1\n"));
     const { id, thread } = await h.createRoot();
     await mention(h, thread);
-    const beforeDelivery = thread.nativeMessageIdx;
+    const beforeDelivery = lastMessageAnchor(thread);
     await exchange(h, thread, "status?");
 
     const early = h.thread(
-      await created(h.session.forkThread(id, beforeDelivery)),
+      await created(h.session.deriveThread(id, "fork", beforeDelivery)),
     );
     await pollUntil(() => {
       if (early.watchedResources[0]?.state?.status !== "active")
@@ -271,9 +276,7 @@ it("forks diff against the blob seen at the fork point", () =>
     });
     expect(text(await exchange(h, early, "fork"))).toContain("v1");
 
-    const late = h.thread(
-      await created(h.session.forkThread(id, thread.nativeMessageIdx)),
-    );
+    const late = h.thread(await created(h.session.deriveThread(id, "fork")));
     await pollUntil(() => {
       if (late.watchedResources[0]?.state?.status !== "active")
         throw new Error("not tracked");
@@ -362,9 +365,7 @@ it("forks and rewinds don't rescan the project dir", () =>
     const { id, thread } = await h.createRoot();
     await pollUntil(() => expect(projectScans(h)).toBe(1));
     await exchange(h, thread, "hi");
-    const fork = h.thread(
-      await created(h.session.forkThread(id, thread.nativeMessageIdx)),
-    );
+    const fork = h.thread(await created(h.session.deriveThread(id, "fork")));
     await pollUntil(() =>
       expect(fork.watchedResources.map((r) => r.key)).toEqual([REPO]),
     );

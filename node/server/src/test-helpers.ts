@@ -3,7 +3,14 @@ import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
-import type { ThreadId, ThreadType } from "./chat-types.ts";
+import type {
+  ContentBlockIdx,
+  DisplayBufferText,
+  MessageIdx,
+  SelectionAnchor,
+  ThreadId,
+  ThreadType,
+} from "./chat-types.ts";
 import type { CompactionOutcome, Compactor } from "./compaction/index.ts";
 import type { EdlRegisters } from "./edl/index.ts";
 import type { Logger } from "./logger.ts";
@@ -628,4 +635,13 @@ export function useFakeWatchers(
       socketPath: `/watchers/${m.name}.sock`,
     })),
   );
+}
+/** Anchors a fork on the thread's current last message, i.e. the cut a test
+ * would otherwise express as "the native index right now". */
+export function lastMessageAnchor(thread: Thread): SelectionAnchor {
+  return {
+    messageIdx: (thread.getProviderMessages().length - 1) as MessageIdx,
+    contentIdx: 0 as ContentBlockIdx,
+    selectionText: "" as DisplayBufferText,
+  };
 }

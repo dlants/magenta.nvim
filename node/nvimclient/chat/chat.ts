@@ -1,6 +1,5 @@
 import type {
   MagentaServer,
-  NativeMessageIdx,
   Operation,
   OperationSuccessMap,
   ProtocolSessionState,
@@ -94,11 +93,11 @@ type ArchiveStateFields = {
   entries: { [id: ThreadId]: ArchiveEntry };
 };
 
-/** What the right column shows beside `left`. A `reflection` is always a
- * direct reflect child of `left`; the overview lists `left`'s reflections. */
+/** What the right column shows beside `left`. A `derived` pane is always a
+ * direct derived child (fork or reflection) of `left`; the overview lists them. */
 export type RightPane =
-  | { type: "reflection"; threadId: ThreadId }
-  | { type: "reflections-overview" };
+  | { type: "derived"; threadId: ThreadId }
+  | { type: "derived-overview" };
 
 /** What the sidebar shows. `left` is the left column's thread; it never says
  * where a command goes. */
@@ -119,14 +118,14 @@ export type SidebarState =
     } & ArchiveStateFields);
 
 export type PaneMsg =
-  | { type: "reflect-created"; parent: ThreadId; child: ThreadId }
-  | { type: "show-reflection"; parent: ThreadId; child: ThreadId }
-  | { type: "show-reflections-overview"; thread: ThreadId }
+  | { type: "derived-created"; parent: ThreadId; child: ThreadId }
+  | { type: "show-derived"; parent: ThreadId; child: ThreadId }
+  | { type: "show-derived-overview"; thread: ThreadId }
   | { type: "close-right-pane" };
 
 /** The thread the right pane shows, if it shows one. */
 function rightThreadId(state: SidebarState): ThreadId | undefined {
-  return state.state === "thread-selected" && state.right?.type === "reflection"
+  return state.state === "thread-selected" && state.right?.type === "derived"
     ? state.right.threadId
     : undefined;
 }
@@ -138,18 +137,18 @@ export function paneTransition(
   msg: PaneMsg,
 ): SidebarState {
   switch (msg.type) {
-    case "reflect-created":
-    case "show-reflection":
+    case "derived-created":
+    case "show-derived":
       return {
         state: "thread-selected",
         left: msg.parent,
-        right: { type: "reflection", threadId: msg.child },
+        right: { type: "derived", threadId: msg.child },
       };
-    case "show-reflections-overview":
+    case "show-derived-overview":
       return {
         state: "thread-selected",
         left: msg.thread,
-        right: { type: "reflections-overview" },
+        right: { type: "derived-overview" },
       };
     case "close-right-pane":
       return state.state === "thread-selected"
@@ -162,42 +161,42 @@ export function paneTransition(
 
 /** `-` with a right pane open: pop exactly one level. Returns undefined when
  * there is no right pane, so the caller falls through to navigate-up. */
-export function reflectNavigateUp(
+export function derivedNavigateUp(
   state: SidebarState,
   getOrigin: (id: ThreadId) => ThreadOrigin | undefined,
 ): SidebarState | undefined {
   if (state.state !== "thread-selected" || !state.right) return undefined;
-  if (state.right.type === "reflection") {
+  if (state.right.type === "derived") {
     const origin = getOrigin(state.left);
-    if (origin?.kind === "reflect") {
+    if (origin) {
       return {
         state: "thread-selected",
         left: origin.sourceThreadId,
-        right: { type: "reflection", threadId: state.left },
+        right: { type: "derived", threadId: state.left },
       };
     }
   }
   return { state: "thread-selected", left: state.left, right: undefined };
 }
 
-/** Selecting a thread explicitly: a reflect thread opens beside its parent. */
+/** Selecting a thread explicitly: a derived thread opens beside its source. */
 export function selectThreadPanes(
   id: ThreadId,
   getOrigin: (id: ThreadId) => ThreadOrigin | undefined,
 ): SidebarState {
   const origin = getOrigin(id);
-  return origin?.kind === "reflect"
+  return origin
     ? {
         state: "thread-selected",
         left: origin.sourceThreadId,
-        right: { type: "reflection", threadId: id },
+        right: { type: "derived", threadId: id },
       }
     : { state: "thread-selected", left: id, right: undefined };
 }
 
 export type Msg =
   | PaneMsg
-  | { type: "reflect-navigate-up" }
+  | { type: "derived-navigate-up" }
   | {
       type: "set-active-thread";
       id: ThreadId;
@@ -630,7 +629,7 @@ export class Chat {
     return this.state.state === "thread-selected" ? this.state.left : undefined;
   }
 
-  /** The reflect thread the right column displays, if any. */
+  /** The derived thread the right column displays, if any. */
   get rightThreadId(): ThreadId | undefined {
     return rightThreadId(this.state);
   }
@@ -655,16 +654,16 @@ export class Chat {
         }
         return;
 
-      case "reflect-created":
-      case "show-reflection":
-      case "show-reflections-overview":
+      case "derived-created":
+      case "show-derived":
+      case "show-derived-overview":
       case "close-right-pane":
         this.markActiveThreadViewed();
         this.state = paneTransition(this.state, msg);
         return;
 
-      case "reflect-navigate-up": {
-        const next = reflectNavigateUp(this.state, (id) =>
+      case "derived-navigate-up": {
+        const next = derivedNavigateUp(this.state, (id) =>
           this.session.getOrigin(id),
         );
         if (next) {
@@ -979,13 +978,13 @@ export class Chat {
     return this.session.getRootAncestorId(threadId);
   }
 
-  /** The overview tree: session parent/child links plus reflections nested
-   * under their source thread (reflections have no `parentThreadId`). */
+  /** The overview tree: session parent/child links plus derived threads nested
+   * under their source thread (they have no `parentThreadId`). */
   private buildChildrenMap(): Map<ThreadId, ThreadId[]> {
     const map = this.session.buildChildrenMap();
     for (const record of this.session.listThreads()) {
       const origin = record.origin;
-      if (origin?.kind !== "reflect") continue;
+      if (!origin) continue;
       map.set(origin.sourceThreadId, [
         ...(map.get(origin.sourceThreadId) ?? []),
         record.id,
@@ -1191,18 +1190,16 @@ export class Chat {
     const status = toOneLine(this.formatThreadStatus(threadId));
     const indent = "  ".repeat(depth);
     const threadWrapper = this.wrapper(threadId);
-    const originType = this.session.getOrigin(threadId)?.kind;
-    const forkIcon = originType === "fork" ? "↰ " : "";
-    const icon = originType === "reflect" ? "💭 " : "";
+    const originKind = this.session.getOrigin(threadId)?.kind;
+    const icon =
+      originKind === "reflect" ? "💭 " : originKind === "fork" ? "↰ " : "";
 
     const isSandboxBypassed =
       threadWrapper?.state === "initialized"
         ? threadWrapper.thread.isSandboxBypassed
         : false;
     const sandboxIndicator =
-      (depth === 0 || originType === "fork") && isSandboxBypassed
-        ? withError(d` SANDBOX OFF `)
-        : d``;
+      depth === 0 && isSandboxBypassed ? withError(d` SANDBOX OFF `) : d``;
 
     const bell = this.threadNeedsAttention(threadId) ? "🔔 " : "";
 
@@ -1223,7 +1220,7 @@ export class Chat {
       }
     }
 
-    const content = d`${indent}${forkIcon}${icon}${bell}${expandIndicator}${sandboxIndicator}${displayName}: ${status}${childCountSuffix}${tokenSuffix}`;
+    const content = d`${indent}${icon}${bell}${expandIndicator}${sandboxIndicator}${displayName}: ${status}${childCountSuffix}${tokenSuffix}`;
     const displayLine =
       threadId === left
         ? withExtmark(content, { hl_group: "CursorLine", hl_eol: true })
@@ -1309,29 +1306,14 @@ export class Chat {
         record !== undefined &&
         record.parentThreadId === undefined &&
         record.scriptInvocationId === undefined &&
-        record.origin?.kind !== "reflect" &&
+        record.origin === undefined &&
         !this.isThreadDeleted(id)
       );
     };
 
-    // Forks nest under their source thread when that source is itself shown
-    // in this list; otherwise they fall back to being roots.
-    const forksMap = new Map<ThreadId, ThreadId[]>();
     const rootThreads: { id: ThreadId }[] = [];
     for (const record of this.session.listThreads()) {
-      if (!isTopLevelCandidate(record.id)) continue;
-      const origin = record.origin;
-      if (
-        origin?.kind === "fork" &&
-        isTopLevelCandidate(origin.sourceThreadId)
-      ) {
-        forksMap.set(origin.sourceThreadId, [
-          ...(forksMap.get(origin.sourceThreadId) ?? []),
-          record.id,
-        ]);
-      } else {
-        rootThreads.push({ id: record.id });
-      }
+      if (isTopLevelCandidate(record.id)) rootThreads.push({ id: record.id });
     }
 
     // ThreadIds are uuidv7 (time-ordered), so sorting by id descending yields
@@ -1372,10 +1354,6 @@ No threads yet`;
         }
       } else if (hasChildren && !isExpanded) {
         threadViews.push(...this.collectSubtreeViolationViews(id, childrenMap));
-      }
-
-      for (const forkId of forksMap.get(id) ?? []) {
-        renderEntry(forkId, depth + 1, seen);
       }
     };
 
@@ -1483,58 +1461,6 @@ ${rows}${loadMore}`;
       throw new Error(`Thread ${id} not initialized yet...`);
     }
     return threadWrapper.thread;
-  }
-
-  /** Fork through the session, then copy the display context the new thread
-   * inherits: per-message view state up to the fork point, the fork marker, and
-   * the source's outgoing fork list. */
-  async handleForkThread({
-    sourceThreadId,
-    truncateAtMessageIdx,
-  }: {
-    sourceThreadId: ThreadId;
-    truncateAtMessageIdx?: NativeMessageIdx;
-  }): Promise<ThreadId | Aborted> {
-    const sourceWrapper = this.wrapper(sourceThreadId);
-    if (!sourceWrapper || sourceWrapper.state !== "initialized") {
-      throw new Error(`Thread ${sourceThreadId} not available for forking`);
-    }
-    const sourceThread = sourceWrapper.thread;
-    const result = await this.execute(
-      truncateAtMessageIdx !== undefined
-        ? {
-            type: "thread.forkAtIndex",
-            threadId: sourceThreadId,
-            nativeMessageIdx: truncateAtMessageIdx,
-          }
-        : { type: "thread.derive", kind: "fork", threadId: sourceThreadId },
-    );
-    if (result.type === "aborted") return ABORTED;
-    const newThreadId = result.threadId;
-    this.refreshSession();
-    const origin = this.session.getOrigin(newThreadId);
-    if (origin?.kind !== "fork") return newThreadId;
-    const idx = origin.anchor.messageIdx;
-    const wrapper = this.wrapper(newThreadId);
-    if (!wrapper || wrapper.state !== "initialized") return newThreadId;
-    const thread = wrapper.thread;
-
-    for (const [idxStr, viewState] of Object.entries(
-      sourceThread.state.messageViewState,
-    )) {
-      const messageIdx = Number(idxStr);
-      if (idx === undefined || messageIdx > idx) continue;
-      thread.state.messageViewState[messageIdx] = {
-        ...(viewState.expandedUpdates
-          ? { expandedUpdates: { ...viewState.expandedUpdates } }
-          : {}),
-        ...(viewState.expandedContent
-          ? { expandedContent: { ...viewState.expandedContent } }
-          : {}),
-      };
-    }
-
-    return newThreadId;
   }
 
   threadHasPendingApprovals(threadId: ThreadId): boolean {
@@ -1679,7 +1605,7 @@ ${rows}${loadMore}`;
           parentView = "";
         }
 
-        // Normal `r` anywhere outside a highlight reflects on the whole thread.
+        // Normal `r`/`F` outside a highlight derive from the whole thread.
         return withBindings(
           d`${parentView}${threadView({
             thread,
@@ -1696,7 +1622,15 @@ ${rows}${loadMore}`;
               this.context.dispatch({
                 type: "thread-msg",
                 id: thread.id,
-                msg: { type: "reflect-selection" },
+                msg: { type: "derive", kind: "reflect" },
+              });
+            },
+            F: (ctx) => {
+              if (ctx.selection) return;
+              this.context.dispatch({
+                type: "thread-msg",
+                id: thread.id,
+                msg: { type: "derive", kind: "fork" },
               });
             },
           },

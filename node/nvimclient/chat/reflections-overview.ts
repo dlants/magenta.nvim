@@ -21,7 +21,7 @@ export function reflectionRoot(
   let id = threadId;
   for (;;) {
     const origin = session.getOrigin(id);
-    if (origin?.kind !== "reflect") return id;
+    if (!origin) return id;
     id = origin.sourceThreadId;
   }
 }
@@ -46,7 +46,7 @@ export function orderedReflections(
   threadId: ThreadId,
 ): ReflectionEntry[] {
   return session
-    .listDerived(threadId, "reflect")
+    .listDerived(threadId)
     .map((entry, creationIdx) => ({ entry, creationIdx }))
     .sort(
       (a, b) =>

@@ -1,9 +1,8 @@
 // biome-ignore-all lint/complexity/useLiteralKeys: White-box fork wiring checks read private context.
 import { expect, it, vi } from "vitest";
 import type { MockStream } from "./providers/mock-anthropic-client.ts";
-import type { NativeMessageIdx } from "./providers/provider-types.ts";
 import { type Harness, withHarness } from "./test/harness.ts";
-import { created } from "./test-helpers.ts";
+import { created, lastMessageAnchor } from "./test-helpers.ts";
 import type { Thread } from "./thread.ts";
 import { TitleSupervisor } from "./thread-assembly.ts";
 import { MaxTokensSupervisor } from "./thread-supervisor.ts";
@@ -34,9 +33,7 @@ it("no <context_update> on first turn after fork when files unchanged", () =>
   withHarness({ files }, async (h) => {
     const { id, thread } = await h.createRoot();
     await exchange(h, thread, "Read @file:poem.txt", "I read the poem.");
-    const fork = h.thread(
-      await created(h.session.forkThread(id, thread.nativeMessageIdx)),
-    );
+    const fork = h.thread(await created(h.session.deriveThread(id, "fork")));
     void h.send(fork, "Continue the conversation");
     expect(lastUserHasContextUpdate(await h.nextStream())).toBe(false);
   }));
@@ -45,9 +42,7 @@ it("<context_update> IS sent if a tracked file changes after fork", () =>
   withHarness({ files }, async (h) => {
     const { id, thread } = await h.createRoot();
     await exchange(h, thread, "Read @file:poem.txt", "I read the poem.");
-    const fork = h.thread(
-      await created(h.session.forkThread(id, thread.nativeMessageIdx)),
-    );
+    const fork = h.thread(await created(h.session.deriveThread(id, "fork")));
     await h.fileIO.writeFile("/project/poem.txt", "completely different\n");
     void h.send(fork, "Continue the conversation");
     expect(lastUserHasContextUpdate(await h.nextStream())).toBe(true);
@@ -57,10 +52,14 @@ it("truncated fork reseeds context delivered only after the fork point", () =>
   withHarness({ files }, async (h) => {
     const { id, thread } = await h.createRoot();
     await exchange(h, thread, "Start without file context", "Ready.");
-    const forkPoint = thread.nativeMessageIdx;
+    const forkPoint = lastMessageAnchor(thread);
     await exchange(h, thread, "Now read @file:poem.txt", "Read it.");
-    expect(thread.nativeMessageIdx).toBeGreaterThan(forkPoint);
-    const fork = h.thread(await created(h.session.forkThread(id, forkPoint)));
+    expect(thread.getProviderMessages().length - 1).toBeGreaterThan(
+      forkPoint.messageIdx,
+    );
+    const fork = h.thread(
+      await created(h.session.deriveThread(id, "fork", forkPoint)),
+    );
     void h.send(fork, "Continue from the earlier point");
     expect(lastUserHasContextUpdate(await h.nextStream())).toBe(true);
   }));
@@ -89,9 +88,7 @@ it("tool result map survives the fork", () =>
       toolRequests: [],
     });
     await done;
-    const fork = h.thread(
-      await created(h.session.forkThread(id, thread.nativeMessageIdx)),
-    );
+    const fork = h.thread(await created(h.session.deriveThread(id, "fork")));
     expect(fork.completedTools.has("get-file-1" as ToolRequestId)).toBe(true);
   }));
 
@@ -104,10 +101,7 @@ it("source agent is unaffected by clone", () =>
     const statusBefore = thread.state.type;
     const resultBefore = thread.lastResult();
     await created(
-      h.session.forkThread(
-        id,
-        (thread.nativeMessageIdx - 1) as NativeMessageIdx,
-      ),
+      h.session.deriveThread(id, "fork", lastMessageAnchor(thread)),
     );
     expect(thread.getProviderMessages()).toHaveLength(messagesBefore);
     expect(thread.state.type).toBe(statusBefore);
@@ -118,9 +112,7 @@ it("fork appends an id-free fork_notification merged with the next message", () 
   withHarness({}, async (h) => {
     const { id, thread } = await h.createRoot();
     await exchange(h, thread, "hello", "hi");
-    const fork = h.thread(
-      await created(h.session.forkThread(id, thread.nativeMessageIdx)),
-    );
+    const fork = h.thread(await created(h.session.deriveThread(id, "fork")));
     await exchange(h, fork, "continue", "sure");
     const messages = fork.getProviderMessages();
     const markerIdx = messages.findIndex((m) =>
@@ -146,7 +138,7 @@ it("agent clone happens exactly once", () =>
     const { id, thread } = await h.createRoot();
     await exchange(h, thread, "hello", "hi");
     const cloneSpy = vi.spyOn(thread["core"].manager, "clone");
-    await created(h.session.forkThread(id, thread.nativeMessageIdx));
+    await created(h.session.deriveThread(id, "fork"));
     expect(cloneSpy).toHaveBeenCalledTimes(1);
   }));
 
@@ -157,9 +149,7 @@ it("fresh and forked threads resolve their first command with equivalent executi
     expect(Object.keys(thread.contextFiles.files)).toContain(
       "/project/poem.txt",
     );
-    const forkId = await created(
-      h.session.forkThread(id, thread.nativeMessageIdx),
-    );
+    const forkId = await created(h.session.deriveThread(id, "fork"));
     const fork = h.thread(forkId);
     expect(fork.toolSpecs).toEqual(thread.toolSpecs);
     expect(fork["context"].getScriptRunner?.()).toBe(
@@ -192,9 +182,7 @@ it("fork starts with the source thread's spend", () =>
   withHarness({}, async (h) => {
     const { id, thread } = await h.createRoot();
     await exchange(h, thread, "Hello", "Hi");
-    const fork = h.thread(
-      await created(h.session.forkThread(id, thread.nativeMessageIdx)),
-    );
+    const fork = h.thread(await created(h.session.deriveThread(id, "fork")));
     expect(fork.spend).toEqual(thread.spend);
     expect(Object.keys(fork.spend.byModel)).toEqual([h.host.profile.model]);
   }));

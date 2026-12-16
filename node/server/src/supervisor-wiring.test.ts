@@ -65,7 +65,7 @@ it("script-spawned thread honors per-thread autoCompactThreshold override", () =
 
     const source = h.thread(overriddenId);
     await source.abort();
-    const forkId = await created(h.session.forkThread(overriddenId));
+    const forkId = await created(h.session.deriveThread(overriddenId, "fork"));
     const fork = h.thread(forkId);
     expect(fork.toolSpecs).toEqual(source.toolSpecs);
     expect(fork["context"].yieldSchema).toEqual(yieldSchema);
@@ -116,7 +116,7 @@ it("forks compact threads without a compactor or auto-compaction policy", () =>
         threadType: "compact",
       }),
     );
-    const forkId = await created(h.session.forkThread(sourceId));
+    const forkId = await created(h.session.deriveThread(sourceId, "fork"));
     const fork = h.session.getThread(forkId);
     if (fork?.state !== "initialized")
       throw new Error("expected an initialized fork");

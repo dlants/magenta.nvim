@@ -29,7 +29,7 @@ export type RootMsg =
       id: ThreadId;
     }
   | {
-      type: "show-reflections-overview";
+      type: "show-derived-overview";
       threadId: ThreadId;
     }
   | {

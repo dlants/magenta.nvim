@@ -25,8 +25,9 @@ async function setupReflection(
   await driver.assertDisplayBufferContains("Because.");
   const source = driver.magenta.chat.leftThreadId!;
   const created =
-    await driver.magenta.serverInternals.internals.session.reflectThread(
+    await driver.magenta.serverInternals.internals.session.deriveThread(
       source,
+      "reflect",
       {
         messageIdx: 1 as MessageIdx,
         contentIdx: 0 as ContentBlockIdx,
@@ -37,7 +38,7 @@ async function setupReflection(
   const child = created;
   driver.magenta.dispatch({
     type: "chat-msg",
-    msg: { type: "show-reflection", parent: source, child },
+    msg: { type: "show-derived", parent: source, child },
   });
   return { source, child };
 }
@@ -71,7 +72,7 @@ it("- closes a reflection beside a root, marks it viewed, then falls through to 
     const before = Date.now();
     driver.magenta.dispatch({
       type: "chat-msg",
-      msg: { type: "reflect-navigate-up" },
+      msg: { type: "derived-navigate-up" },
     });
     expect(chat.state).toEqual({
       state: "thread-selected",
@@ -81,7 +82,7 @@ it("- closes a reflection beside a root, marks it viewed, then falls through to 
     expect(chat["lastViewedTimes"].get(child)).toBeGreaterThanOrEqual(before);
     driver.magenta.dispatch({
       type: "chat-msg",
-      msg: { type: "reflect-navigate-up" },
+      msg: { type: "derived-navigate-up" },
     });
     expect(chat.state.state).toBe("thread-overview");
   });

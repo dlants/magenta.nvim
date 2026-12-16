@@ -6,7 +6,6 @@ import type {
   ThreadId,
 } from "./chat-types.ts";
 import type { ProviderProfile } from "./provider-options.ts";
-import type { NativeMessageIdx } from "./providers/provider-types.ts";
 import { REFLECT_SYSTEM_PROMPT } from "./providers/system-prompt.ts";
 import type { SessionCreateOptions } from "./session.ts";
 import { pendingMessage, renderPending } from "./submission/index.ts";
@@ -67,7 +66,7 @@ it("owns construction and fork policies with no view attached", async () => {
   ).toEqual([MaxTokensSupervisor, TitleSupervisor]);
   // biome-ignore lint/complexity/useLiteralKeys: verify the injected execution boundary
   expect(record.thread["context"].threadManager).toBe(session);
-  const forkId = await created(session.forkThread(id));
+  const forkId = await created(session.deriveThread(id, "fork"));
   const fork = session.getThread(forkId);
   if (fork?.state !== "initialized") throw new Error("expected fork");
   expect(fork.thread).not.toBe(record.thread);
@@ -83,8 +82,7 @@ it("records fork origins on the server", async () => {
   const id = await created(session.createRootThread());
   const record = session.getThread(id);
   if (record?.state !== "initialized") throw new Error("expected initialized");
-  const idx = record.thread.nativeMessageIdx;
-  const forkId = await created(session.forkThread(id, idx));
+  const forkId = await created(session.deriveThread(id, "fork"));
   expect(session.getOrigin(forkId)).toEqual({
     type: "derived",
     kind: "fork",
@@ -97,10 +95,8 @@ it("records fork origins on the server", async () => {
   ]);
   expect(session.listDerived(forkId, "fork")).toEqual([]);
 
-  const secondForkId = await created(
-    session.forkThread(id, 0 as NativeMessageIdx),
-  );
-  const grandchildId = await created(session.forkThread(forkId, idx));
+  const secondForkId = await created(session.deriveThread(id, "fork"));
+  const grandchildId = await created(session.deriveThread(forkId, "fork"));
   expect(session.listDerived(id, "fork").map((d) => d.threadId)).toEqual([
     forkId,
     secondForkId,
@@ -260,7 +256,7 @@ it("compact children get no compactor and no auto-compaction policy", async () =
   const record = session.getThread(id);
   if (record?.state !== "initialized") throw new Error("expected initialized");
   expect(record.compactor).toBeUndefined();
-  const forkId = await created(session.forkThread(id));
+  const forkId = await created(session.deriveThread(id, "fork"));
   const fork = session.getThread(forkId);
   if (fork?.state !== "initialized") throw new Error("expected fork");
   expect(fork.compactor).toBeUndefined();
@@ -357,7 +353,7 @@ it("freezes a fork at the requested index even if the source advances", async ()
   firstStream.finishResponse("end_turn");
   await first;
   const originalMessages = structuredClone(record.thread.getProviderMessages());
-  const forkCreation = session.forkThread(id);
+  const forkCreation = session.deriveThread(id, "fork");
   const second = record.thread.submit({
     type: "raw",
     message: pendingMessage("later reminder"),
@@ -584,7 +580,7 @@ it("creates a reflect thread seeded from the source without sending", async () =
     contentIdx: 0 as ContentBlockIdx,
     selectionText: "calls itself" as DisplayBufferText,
   };
-  const reflectId = await created(session.reflectThread(id, anchor));
+  const reflectId = await created(session.deriveThread(id, "reflect", anchor));
   expect(session.getOrigin(reflectId)).toEqual({
     type: "derived",
     kind: "reflect",
@@ -662,20 +658,22 @@ it("rejects reflecting on a missing message or an unavailable source", async () 
     contentIdx: 0 as ContentBlockIdx,
     selectionText: "x" as DisplayBufferText,
   });
-  expect(() => session.reflectThread(id, anchorAt(-1))).toThrow();
-  expect(() => session.reflectThread(id, anchorAt(0))).toThrow();
+  expect(() => session.deriveThread(id, "reflect", anchorAt(-1))).toThrow();
+  expect(() => session.deriveThread(id, "reflect", anchorAt(0))).toThrow();
   const pending = session.createRootThread();
   const pendingId = session
     .listThreads()
     .find((t) => t.state !== "initialized")?.id;
   if (!pendingId) throw new Error("expected a pending thread");
-  expect(() => session.reflectThread(pendingId, anchorAt(0))).toThrow();
+  expect(() =>
+    session.deriveThread(pendingId, "reflect", anchorAt(0)),
+  ).toThrow();
   await pending;
   session.deleteThread(id);
-  expect(() => session.reflectThread(id, anchorAt(0))).toThrow();
+  expect(() => session.deriveThread(id, "reflect", anchorAt(0))).toThrow();
 });
 
-it("only creates reflect threads through reflectThread", () => {
+it("only creates reflect threads through deriveThread", () => {
   const { session } = fixture();
   const options: SessionCreateOptions = {
     profile: {} as ProviderProfile,
@@ -704,15 +702,15 @@ it("deletes nested and pending reflections with their source", async () => {
     contentIdx: 0 as ContentBlockIdx,
     selectionText: "hello" as DisplayBufferText,
   };
-  const reflectId = await created(session.reflectThread(id, anchor));
+  const reflectId = await created(session.deriveThread(id, "reflect", anchor));
   const nestedId = await created(
-    session.reflectThread(reflectId, {
+    session.deriveThread(reflectId, "reflect", {
       ...anchor,
       messageIdx: 0 as MessageIdx,
       selectionText: "[thread context]" as DisplayBufferText,
     }),
   );
-  const pendingCreation = session.reflectThread(id, anchor);
+  const pendingCreation = session.deriveThread(id, "reflect", anchor);
   expect(session.listDerived(id, "reflect")).toHaveLength(2);
   session.deleteThread(id);
   expect(session.getThread(reflectId)).toBeUndefined();
@@ -746,7 +744,7 @@ it("owns approvals and bypass: toggling a root approves its subtree, forks inher
   expect(session.isSandboxBypassed(rootId)).toBe(true);
   expect(session.isSandboxBypassed(childId)).toBe(true);
   // A derived fork shares its source's sandbox root.
-  const forkId = await created(session.forkThread(rootId));
+  const forkId = await created(session.deriveThread(rootId, "fork"));
   expect(session.isSandboxBypassed(forkId)).toBe(true);
   session.toggleSandboxBypass(rootId);
   expect(session.isSandboxBypassed(rootId)).toBe(false);

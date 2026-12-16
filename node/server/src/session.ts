@@ -60,7 +60,7 @@ export type SessionCreateOptions = {
   threadId?: ThreadId;
   profile: ProviderProfile;
   /** Reflect threads need a seed and an origin, so only
-   * `Session.reflectThread` creates them. */
+   * `Session.deriveThread` creates them. */
   threadType: Exclude<ThreadType, "reflect">;
   parent?: ThreadId;
   contextFiles?: UnresolvedFilePath[];
@@ -894,29 +894,6 @@ The title must be a single line (no newlines) and a few words long (ideally arou
       }),
     );
   }
-  /** Transitional wrapper until the client derives by anchor: forks at the
-   * message containing `nativeMessageIdx` (default: the last one). */
-  forkThread(
-    sourceThreadId: ThreadId,
-    nativeMessageIdx?: NativeMessageIdx,
-  ): Promise<ThreadId | Aborted> {
-    const source = this.records.get(sourceThreadId);
-    if (source?.state !== "initialized") {
-      throw new Error(`Thread ${sourceThreadId} not available for forking`);
-    }
-    if (nativeMessageIdx === undefined) {
-      return this.deriveThread(sourceThreadId, "fork");
-    }
-    const history = source.thread.getProviderMessages();
-    const messageIdx = history.findLastIndex(
-      (m) => m.content.length > 0 && lastNativeIdxOf(m) <= nativeMessageIdx,
-    );
-    return this.createFork(
-      source,
-      { messageIdx: messageIdx >= 0 ? (messageIdx as MessageIdx) : undefined },
-      nativeMessageIdx,
-    );
-  }
   private createFork(
     source: Extract<SessionThread, { state: "initialized" }>,
     anchor: DerivedAnchor,
@@ -938,13 +915,6 @@ The title must be a single line (no newlines) and a few words long (ideally arou
         nativeMessageIdx,
       }),
     );
-  }
-  /** Transitional wrapper until the client calls `deriveThread`. */
-  reflectThread(
-    sourceThreadId: ThreadId,
-    selection?: SelectionAnchor,
-  ): Promise<ThreadId | Aborted> {
-    return this.deriveThread(sourceThreadId, "reflect", selection);
   }
   async spawnThread(
     opts: Parameters<ThreadManager["spawnThread"]>[0],

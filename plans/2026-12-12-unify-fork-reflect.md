@@ -137,7 +137,18 @@ Archive: old archives contain `{ type: "fork", nativeMessageIdx }` / `{ type: "r
   - Tier C: visual-select inside a block, press `F`: right pane shows the fork, source block has the highlight with the fork label, input buffer contains the quoted selection; `-` pops back; the derived overview lists both a fork and a reflection of the same thread.
   - Tier C: `@fork` creates a derived fork shown in the right pane.
   - Update existing fork/reflect tests and snapshots (`thread.test.ts.snap`).
-- Status: Not implemented.
+- Status: Done.
+- Done:
+  - [x] `RightPane` `derived`/`derived-overview`; `PaneMsg` `derived-created`/`show-derived`/`show-derived-overview`; `derived-navigate-up` + `derivedNavigateUp`; root-msg `show-derived-overview`. Pane selection, navigate-up, overview tree (`buildChildrenMap`, `reflectionRoot`, `orderedReflections`) and source focusing key on any origin, not `kind === "reflect"`.
+  - [x] NvimThread msg `{ type: "derive"; kind; anchor? }` replaces `fork-message`/`reflect-selection`. Block bindings `F`/`r` share one `derive(kind)` helper (normal = whole thread, visual within one block = `SelectionAnchor`); the thread-level wrapper in `chat.ts` binds both `r` and `F`.
+  - [x] `Magenta.deriveAndSwitch(source, kind, anchor?)` replaces `reflectAndSwitch`/`forkAndSwitchToThread`/`forkAtMessageAndSwitch`; `Chat.handleForkThread` (and its view-state copy) deleted. Duplicate check per kind. A fork with a selection pre-populates the child's input with the quoted `selectionText`.
+  - [x] Per-message `↳ forked to` indicators and top-level fork nesting removed; forks are hidden from the top level like reflections. Highlights/`↳ N` labels render all derived kinds with an icon (`💭` reflect, `↰` fork): `↳ 💭 1 reflection`, `↳ ↰ 2 forks`, mixed = `derived threads`. Overview line icon unified; SANDBOX OFF only shown at depth 0.
+  - [x] Server: `thread.forkAtIndex` op and `Session.forkThread`/`reflectThread` deleted. Tests that forked at an earlier native index now anchor on a message via `lastMessageAnchor(thread)` (`test-helpers.ts`); whole-thread forks use `deriveThread(id, "fork")`.
+  - [x] Tests: `pane-state.node.test.ts` fork case; `fork-keybinding.test.ts` rewritten (visual F → right pane, origin, prefix excludes later turns, quoted input, cursor in right input, `↳ ↰ 1 fork` label; normal F whole-thread; tool_use keeps tool_result; source with fork + reflection, select/`-`); `fork-thread.test.ts` keeps the `forked from` <CR> test.
+- Decisions/deviations:
+  - Normal-mode `F` on a block now forks the whole thread (per plan: same as `r`). Forking at an earlier message requires a visual selection in that message. This drops the old "fork at message under cursor" behavior.
+  - `@fork` has no handler anywhere (it's only a completion entry in `keywords.lua`); nothing to route. Cleanup should either wire it to `deriveAndSwitch(source, "fork")` or delete the keyword.
+  - `reflections-overview.ts`, `ReflectionsOverview`, `showReflectionsOverview`, `reflectionLabel` and the `:Magenta reflections` command keep their names (Cleanup stage renames them).
 
 ## Cleanup
 

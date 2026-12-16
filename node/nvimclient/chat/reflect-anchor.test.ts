@@ -181,7 +181,7 @@ it("highlights reflections, jumps with ]r/[r, and r on a highlight shows it", as
       .map((m) => m.options.virt_lines?.[0][0][0])
       .filter((t) => t !== undefined);
     expect(labels).toEqual(
-      expect.arrayContaining([expect.stringContaining("↳ 1 reflection")]),
+      expect.arrayContaining([expect.stringContaining("↳ 💭 1 reflection")]),
     );
 
     const { displayWindow } = driver.getVisibleState();

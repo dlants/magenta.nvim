@@ -2,10 +2,10 @@ import * as os from "node:os";
 import {
   ABORTED,
   type Aborted,
+  type DerivedKind,
   isSelectionAnchor,
   isThreadId,
   type MagentaServer,
-  type NativeMessageIdx,
   OptionsStore,
   parseDelivery,
   pendingMessage,
@@ -66,7 +66,6 @@ import {
   type ByteIdx,
   NvimWindow,
   type Position0Indexed,
-  type Position1Indexed,
   pos1col1to0,
   type Row0Indexed,
   type WindowId,
@@ -211,7 +210,7 @@ export class Magenta {
           });
         }
 
-        if (msg.type === "show-reflections-overview") {
+        if (msg.type === "show-derived-overview") {
           this.showReflectionsOverview(msg.threadId).catch((e) => {
             nvim.logger.error(
               `Error showing reflections overview: ${e instanceof Error ? `${e.message}\n${e.stack}` : JSON.stringify(e)}`,
@@ -235,30 +234,16 @@ export class Magenta {
           });
         }
 
-        // fork-message: F binding from the view dispatches this. We handle it
-        // here at the dispatch layer (clone agent + truncate + switch + populate
-        // input buffer) rather than letting it flow into NvimThread.update.
-        if (msg.type === "thread-msg" && msg.msg.type === "fork-message") {
-          const sourceThreadId = msg.id;
-          const { nativeMessageIdx, prepopulate } = msg.msg;
-          this.forkAtMessageAndSwitch(
-            sourceThreadId,
-            nativeMessageIdx,
-            prepopulate,
-          ).catch((e) => {
-            nvim.logger.error(
-              `Error forking thread at message: ${e instanceof Error ? `${e.message}\n${e.stack}` : JSON.stringify(e)}`,
-            );
-          });
-          return;
-        }
-
-        if (msg.type === "thread-msg" && msg.msg.type === "reflect-selection") {
-          this.reflectAndSwitch(msg.id, msg.msg.anchor).catch((e) => {
-            nvim.logger.error(
-              `Error creating reflection: ${e instanceof Error ? `${e.message}\n${e.stack}` : JSON.stringify(e)}`,
-            );
-          });
+        // F/r bindings dispatch this; creation and switching happen here
+        // rather than in NvimThread.update.
+        if (msg.type === "thread-msg" && msg.msg.type === "derive") {
+          this.deriveAndSwitch(msg.id, msg.msg.kind, msg.msg.anchor).catch(
+            (e) => {
+              nvim.logger.error(
+                `Error deriving thread: ${e instanceof Error ? `${e.message}\n${e.stack}` : JSON.stringify(e)}`,
+              );
+            },
+          );
           return;
         }
 
@@ -585,31 +570,19 @@ export class Magenta {
     return threadId;
   }
 
-  async forkAndSwitchToThread(
+  /** Creates a derived thread (fork or reflection) on `anchor` without
+   * sending anything, shows it in the right column, and leaves the cursor in
+   * its input buffer in insert mode. A fork's selection is pre-populated as a
+   * quote so it is sent after the cached prefix, never inside it. */
+  async deriveAndSwitch(
     sourceThreadId: ThreadId,
-  ): Promise<ThreadId | Aborted> {
-    const threadId = await this.chat.handleForkThread({ sourceThreadId });
-    if (threadId === ABORTED) return ABORTED;
-    await this.bufferManager.registerThread(threadId);
-    this.dispatch({
-      type: "chat-msg",
-      msg: { type: "set-active-thread", id: threadId },
-    });
-    await this.syncActiveView();
-    return threadId;
-  }
-
-  /** Creates a reflect thread on `anchor` without sending anything, shows it
-   * in the right column, and leaves the cursor in its input buffer in insert
-   * mode. */
-  async reflectAndSwitch(
-    sourceThreadId: ThreadId,
-    anchor: SelectionAnchor | undefined,
+    kind: DerivedKind,
+    anchor?: SelectionAnchor,
   ): Promise<ThreadId | Aborted> {
     const duplicate =
       anchor &&
       this.chat.session
-        .listDerived(sourceThreadId, "reflect")
+        .listDerived(sourceThreadId, kind)
         .some(
           ({ origin }) =>
             isSelectionAnchor(origin.anchor) &&
@@ -618,12 +591,12 @@ export class Magenta {
             origin.anchor.selectionText === anchor.selectionText,
         );
     if (duplicate) {
-      await notify(this.nvim, "This selection already has a reflection.");
+      await notify(this.nvim, `This selection already has a ${kind}.`);
       return ABORTED;
     }
     const threadId = await this.chat.createThread({
       type: "thread.derive",
-      kind: "reflect",
+      kind,
       threadId: sourceThreadId,
       ...(anchor ? { anchor } : {}),
     });
@@ -631,15 +604,27 @@ export class Magenta {
     await this.bufferManager.registerThread(threadId);
     this.dispatch({
       type: "chat-msg",
-      msg: { type: "reflect-created", parent: sourceThreadId, child: threadId },
+      msg: { type: "derived-created", parent: sourceThreadId, child: threadId },
     });
     if (!this.sidebar.isVisible()) {
       await this.command("toggle");
     } else {
       await this.syncActiveView();
     }
+    if (kind === "fork" && anchor) {
+      const buffers = this.bufferManager.getThreadBuffers(threadId);
+      await buffers?.inputBuffer.setLines({
+        start: 0 as Row0Indexed,
+        end: -1 as Row0Indexed,
+        lines: [
+          ...anchor.selectionText.split("\n").map((l) => `> ${l}`),
+          "",
+          "",
+        ] as Line[],
+      });
+    }
     // Two columns only exist for left/right positions; otherwise the
-    // reflection is reachable but not on screen.
+    // derived thread is reachable but not on screen.
     const input = this.sidebar.getRightWindows()?.inputWindow;
     if (input) {
       await this.nvim.call("nvim_set_current_win", [input.id]);
@@ -647,7 +632,7 @@ export class Magenta {
     } else {
       await notify(
         this.nvim,
-        "Reflection created; the sidebar position only shows one column.",
+        "Thread created; the sidebar position only shows one column.",
       );
     }
     return threadId;
@@ -664,9 +649,7 @@ export class Magenta {
       return;
     }
     const origin = this.chat.session.getOrigin(target);
-    await this.showReflectionsOverview(
-      origin?.kind === "reflect" ? origin.sourceThreadId : target,
-    );
+    await this.showReflectionsOverview(origin ? origin.sourceThreadId : target);
   }
 
   /** Shows the reflection overview for `threadId` in the right column and
@@ -674,7 +657,7 @@ export class Magenta {
   async showReflectionsOverview(threadId: ThreadId): Promise<void> {
     this.dispatch({
       type: "chat-msg",
-      msg: { type: "show-reflections-overview", thread: threadId },
+      msg: { type: "show-derived-overview", thread: threadId },
     });
     if (!this.sidebar.isVisible()) {
       await this.command("toggle");
@@ -697,7 +680,7 @@ export class Magenta {
     const state = this.chat.state;
     const wanted =
       state.state === "thread-selected" &&
-      state.right?.type === "reflections-overview"
+      state.right?.type === "derived-overview"
         ? reflectionRoot(this.chat.session, state.left)
         : undefined;
     const current = this.reflectionsOverview;
@@ -719,7 +702,7 @@ export class Magenta {
         // Deferred: this runs inside the overview app's key handler, and
         // syncing disposes that app.
         const origin = this.chat.session.getOrigin(childId);
-        if (origin?.kind !== "reflect") return;
+        if (!origin) return;
         setTimeout(
           () => this.openReflection(origin.sourceThreadId, childId),
           0,
@@ -729,7 +712,7 @@ export class Magenta {
         const origin = this.chat.session.getOrigin(childId);
         void this.chat.deleteThread(childId).then(() => {
           this.reflectionsOverview?.render();
-          if (origin?.kind === "reflect") {
+          if (origin) {
             this.bufferManager
               .getMountedApp(threadKey(origin.sourceThreadId))
               ?.render();
@@ -745,7 +728,7 @@ export class Magenta {
   private renderActiveReflectionSource(childId: ThreadId | undefined): void {
     if (!childId) return;
     const origin = this.chat.session.getOrigin(childId);
-    if (origin?.kind !== "reflect") return;
+    if (!origin) return;
     this.bufferManager
       .getMountedApp(threadKey(origin.sourceThreadId))
       ?.render();
@@ -754,7 +737,7 @@ export class Magenta {
   private openReflection(parent: ThreadId, childId: ThreadId): void {
     this.dispatch({
       type: "chat-msg",
-      msg: { type: "show-reflection", parent, child: childId },
+      msg: { type: "show-derived", parent, child: childId },
     });
     this.syncActiveView()
       .then(() => this.focusRightInput())
@@ -774,7 +757,7 @@ export class Magenta {
     reflectionId: ThreadId,
   ): Promise<boolean> {
     const origin = this.chat.session.getOrigin(reflectionId);
-    if (origin?.kind !== "reflect") return false;
+    if (!origin) return false;
     const source = origin.sourceThreadId;
     const window =
       this.chat.rightThreadId === source
@@ -817,7 +800,7 @@ export class Magenta {
     if (source && this.chat.leftThreadId !== source) {
       this.dispatch({
         type: "chat-msg",
-        msg: { type: "show-reflections-overview", thread: source },
+        msg: { type: "show-derived-overview", thread: source },
       });
       await this.syncActiveView();
     }
@@ -850,49 +833,6 @@ export class Magenta {
     ]);
   }
 
-  async forkAtMessageAndSwitch(
-    sourceThreadId: ThreadId,
-    nativeMessageIdx: NativeMessageIdx,
-    prepopulate?: string[],
-  ): Promise<ThreadId | Aborted> {
-    const threadId = await this.chat.handleForkThread({
-      sourceThreadId,
-      truncateAtMessageIdx: nativeMessageIdx,
-    });
-    if (threadId === ABORTED) return ABORTED;
-    await this.bufferManager.registerThread(threadId);
-    this.dispatch({
-      type: "chat-msg",
-      msg: { type: "set-active-thread", id: threadId },
-    });
-    await this.syncActiveView();
-
-    if (!this.sidebar.isVisible()) {
-      await this.command("toggle");
-    }
-
-    const quotedLines: Line[] =
-      prepopulate && prepopulate.length > 0
-        ? ([...prepopulate.map((l) => `> ${l}`), "", ""] as Line[])
-        : ([""] as Line[]);
-
-    await this.activeBuffers.inputBuffer.setLines({
-      start: 0 as Row0Indexed,
-      end: -1 as Row0Indexed,
-      lines: quotedLines,
-    });
-
-    if (this.sidebar.state.state === "visible") {
-      const inputWindow = this.sidebar.state.inputWindow;
-      await this.nvim.call("nvim_set_current_win", [inputWindow.id]);
-      const cursorRow = quotedLines.length;
-      await inputWindow.setCursor({
-        row: cursorRow,
-        col: 0,
-      } as Position1Indexed);
-    }
-    return threadId;
-  }
   private handleSidebarMsg(msg: SidebarMsg): void {
     switch (msg.type) {
       case "append-to-input": {
@@ -1236,7 +1176,7 @@ export class Magenta {
             : undefined;
         this.dispatch({
           type: "chat-msg",
-          msg: { type: "reflect-navigate-up" },
+          msg: { type: "derived-navigate-up" },
         });
         await this.syncActiveView();
         if (

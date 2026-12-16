@@ -30,8 +30,9 @@ async function setupThread(driver: Driver): Promise<ThreadId> {
 }
 
 async function reflect(driver: Driver, source: ThreadId, text: string) {
-  return driver.magenta.serverInternals.internals.session.reflectThread(
+  return driver.magenta.serverInternals.internals.session.deriveThread(
     source,
+    "reflect",
     {
       messageIdx: 1 as MessageIdx,
       contentIdx: 0 as ContentBlockIdx,
@@ -75,7 +76,7 @@ it("R opens an empty overview, and - closes it", async () => {
     expect(driver.magenta.chat.state).toEqual({
       state: "thread-selected",
       left: source,
-      right: { type: "reflections-overview" },
+      right: { type: "derived-overview" },
     });
     await driver.nvim.call("nvim_command", ["normal -"]);
     await pollUntil(async () => {
@@ -170,7 +171,7 @@ it("lists reflections in anchor order, centres them, and opens with <CR>", async
     expect(driver.magenta.chat.state).toEqual({
       state: "thread-selected",
       left: source,
-      right: { type: "reflection", threadId: omega },
+      right: { type: "derived", threadId: omega },
     });
   });
 });

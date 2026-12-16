@@ -2,7 +2,6 @@ import { expect, it } from "vitest";
 import type { ApprovalId } from "../capabilities/sandbox-violation-handler.ts";
 import type { ThreadId } from "../chat-types.ts";
 import type { MockStream } from "../providers/mock-anthropic-client.ts";
-import type { NativeMessageIdx } from "../providers/provider-types.ts";
 import type { SessionId, SessionThread } from "../session.ts";
 import { shellResult } from "../test/fakes.ts";
 import { withHarness } from "../test/harness.ts";
@@ -506,19 +505,4 @@ it("thread.derive lists forks and reflections in the source's derived state", ()
     expect(
       server.getState({ type: "thread", threadId: id })?.derived,
     ).toHaveLength(2);
-  }));
-
-it("thread.forkAtIndex creates a fork cut at the native index", () =>
-  withHarness({}, async (h) => {
-    const server = createInProcessServer({ session: h.session });
-    const { id } = await h.createRoot();
-    const result = await server.execute({
-      type: "thread.forkAtIndex",
-      threadId: id,
-      nativeMessageIdx: 0 as NativeMessageIdx,
-    });
-    if (result.type !== "created") throw new Error("not created");
-    expect(server.getState({ type: "thread", threadId: id })?.derived).toEqual([
-      { threadId: result.threadId, kind: "fork" },
-    ]);
   }));

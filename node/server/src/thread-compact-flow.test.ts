@@ -226,7 +226,7 @@ it("forks a thread and compacts the fork in one step", () =>
     const { id, thread } = await h.createRoot();
     await exchange(h, thread, "What is 2+2?", "2+2 equals 4.");
     await exchange(h, thread, "What about 3+3?", "3+3 equals 6.");
-    const forkId = await created(h.session.forkThread(id));
+    const forkId = await created(h.session.deriveThread(id, "fork"));
     const fork = h.thread(forkId);
     const done = h.send(fork, "@compact Now help me with multiplication");
     const chunk = await h.nextStream();

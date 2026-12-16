@@ -127,9 +127,7 @@ it("sandbox bypass and write approvals use the fork owner", () =>
     const first = h.send(thread, "hello");
     (await h.nextStream()).finishResponse("end_turn");
     await first;
-    const forkId = await created(
-      h.session.forkThread(id, thread.nativeMessageIdx),
-    );
+    const forkId = await created(h.session.deriveThread(id, "fork"));
     const fork = h.thread(forkId);
     expect(h.session.isSandboxBypassed(forkId)).toBe(false);
 

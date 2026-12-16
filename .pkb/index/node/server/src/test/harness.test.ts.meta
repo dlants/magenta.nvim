@@ -1,28 +1,28 @@
 {
-  "blobSha": "1a9fe33a8fd262cf240fa559eeee0bdaf0be160a",
+  "blobSha": "87d47a4eda4370cbfa57c40f96b7514fb00b7203",
   "modelName": "voyage-context-4@256",
   "version": 11,
   "chunking": "auto",
   "chunks": [
     {
       "start": 0,
-      "end": 1614
+      "end": 1624
     },
     {
-      "start": 1616,
-      "end": 3339
+      "start": 1626,
+      "end": 3349
     },
     {
-      "start": 3341,
-      "end": 4073
+      "start": 3351,
+      "end": 4083
     },
     {
-      "start": 4075,
-      "end": 6132
+      "start": 4085,
+      "end": 6142
     },
     {
-      "start": 6139,
-      "end": 7488
+      "start": 6149,
+      "end": 7498
     }
   ]
 }
