@@ -53,7 +53,7 @@ const toolResult = (id: string, t: string): ProviderMessage => ({
 const anchor = (messageIdx: number, t: string) => ({
   messageIdx: messageIdx as MessageIdx,
   contentIdx: 0 as ContentBlockIdx,
-  reflectionText: t as DisplayBufferText,
+  selectionText: t as DisplayBufferText,
 });
 
 describe("buildReflectSeed", () => {

@@ -30,7 +30,7 @@ async function setupReflection(
       {
         messageIdx: 1 as MessageIdx,
         contentIdx: 0 as ContentBlockIdx,
-        reflectionText: "Because." as DisplayBufferText,
+        selectionText: "Because." as DisplayBufferText,
       },
     );
   if (created === ABORTED) throw new Error("aborted");

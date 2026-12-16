@@ -4,9 +4,9 @@ import type {
   Operation,
   OperationSuccessMap,
   ProtocolSessionState,
-  ReflectAnchor,
   Sandbox,
   ScriptRunner,
+  SelectionAnchor,
   SessionId,
   StopReason,
   SubmissionResult,
@@ -170,7 +170,7 @@ export function reflectNavigateUp(
   if (state.state !== "thread-selected" || !state.right) return undefined;
   if (state.right.type === "reflection") {
     const origin = getOrigin(state.left);
-    if (origin?.type === "reflect") {
+    if (origin?.kind === "reflect") {
       return {
         state: "thread-selected",
         left: origin.sourceThreadId,
@@ -187,7 +187,7 @@ export function selectThreadPanes(
   getOrigin: (id: ThreadId) => ThreadOrigin | undefined,
 ): SidebarState {
   const origin = getOrigin(id);
-  return origin?.type === "reflect"
+  return origin?.kind === "reflect"
     ? {
         state: "thread-selected",
         left: origin.sourceThreadId,
@@ -946,7 +946,11 @@ export class Chat {
   async createThread(
     op:
       | { type: "thread.create"; agent?: string }
-      | { type: "thread.reflect"; threadId: ThreadId; anchor?: ReflectAnchor },
+      | {
+          type: "thread.reflect";
+          threadId: ThreadId;
+          anchor?: SelectionAnchor;
+        },
   ): Promise<ThreadId | Aborted> {
     const result = await this.execute(
       op.type === "thread.create" ? { ...op, sessionId: this.sessionId } : op,
@@ -986,7 +990,7 @@ export class Chat {
     const map = this.session.buildChildrenMap();
     for (const record of this.session.listThreads()) {
       const origin = record.origin;
-      if (origin?.type !== "reflect") continue;
+      if (origin?.kind !== "reflect") continue;
       map.set(origin.sourceThreadId, [
         ...(map.get(origin.sourceThreadId) ?? []),
         record.id,
@@ -1192,7 +1196,7 @@ export class Chat {
     const status = toOneLine(this.formatThreadStatus(threadId));
     const indent = "  ".repeat(depth);
     const threadWrapper = this.wrapper(threadId);
-    const originType = this.session.getOrigin(threadId)?.type;
+    const originType = this.session.getOrigin(threadId)?.kind;
     const forkIcon = originType === "fork" ? "↰ " : "";
     const icon = originType === "reflect" ? "💭 " : "";
 
@@ -1310,7 +1314,7 @@ export class Chat {
         record !== undefined &&
         record.parentThreadId === undefined &&
         record.scriptInvocationId === undefined &&
-        record.origin?.type !== "reflect" &&
+        record.origin?.kind !== "reflect" &&
         !this.isThreadDeleted(id)
       );
     };
@@ -1323,7 +1327,7 @@ export class Chat {
       if (!isTopLevelCandidate(record.id)) continue;
       const origin = record.origin;
       if (
-        origin?.type === "fork" &&
+        origin?.kind === "fork" &&
         isTopLevelCandidate(origin.sourceThreadId)
       ) {
         forksMap.set(origin.sourceThreadId, [
@@ -1512,8 +1516,8 @@ ${rows}${loadMore}`;
     const newThreadId = result.threadId;
     this.refreshSession();
     const origin = this.session.getOrigin(newThreadId);
-    if (origin?.type !== "fork") return newThreadId;
-    const idx = origin.nativeMessageIdx;
+    if (origin?.kind !== "fork") return newThreadId;
+    const idx = origin.anchor.messageIdx;
     const wrapper = this.wrapper(newThreadId);
     if (!wrapper || wrapper.state !== "initialized") return newThreadId;
     const thread = wrapper.thread;

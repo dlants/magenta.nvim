@@ -58,14 +58,15 @@ export {
 export type { ThreadManager } from "./capabilities/thread-manager.ts";
 export {
   type ContentBlockIdx,
+  type DerivedAnchor,
+  type DerivedKind,
   type DisplayBufferText,
   isSelectionAnchor,
   isThreadId,
   type MessageIdx,
-  type ReflectAnchor,
-  type ReflectionOriginAnchor,
   type Role,
   type ScriptInvocationId,
+  type SelectionAnchor,
   type SubagentConfig,
   type ThreadId,
   type ThreadOrigin,

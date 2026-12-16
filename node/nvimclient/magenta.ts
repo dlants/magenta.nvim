@@ -10,11 +10,11 @@ import {
   parseDelivery,
   pendingMessage,
   probeAndSaveClipboardImage,
-  type ReflectAnchor,
   readArchivedThreadLog,
   readThreadMeta,
   renderThreadLogToMarkdown,
   type Sandbox,
+  type SelectionAnchor,
   type ServerSessionHost,
   type SessionId,
   startSandbox,
@@ -604,7 +604,7 @@ export class Magenta {
    * mode. */
   async reflectAndSwitch(
     sourceThreadId: ThreadId,
-    anchor: ReflectAnchor | undefined,
+    anchor: SelectionAnchor | undefined,
   ): Promise<ThreadId | Aborted> {
     const duplicate =
       anchor &&
@@ -615,7 +615,7 @@ export class Magenta {
             isSelectionAnchor(origin.anchor) &&
             origin.anchor.messageIdx === anchor.messageIdx &&
             origin.anchor.contentIdx === anchor.contentIdx &&
-            origin.anchor.reflectionText === anchor.reflectionText,
+            origin.anchor.selectionText === anchor.selectionText,
         );
     if (duplicate) {
       await notify(this.nvim, "This selection already has a reflection.");
@@ -664,7 +664,7 @@ export class Magenta {
     }
     const origin = this.chat.session.getOrigin(target);
     await this.showReflectionsOverview(
-      origin?.type === "reflect" ? origin.sourceThreadId : target,
+      origin?.kind === "reflect" ? origin.sourceThreadId : target,
     );
   }
 
@@ -718,7 +718,7 @@ export class Magenta {
         // Deferred: this runs inside the overview app's key handler, and
         // syncing disposes that app.
         const origin = this.chat.session.getOrigin(childId);
-        if (origin?.type !== "reflect") return;
+        if (origin?.kind !== "reflect") return;
         setTimeout(
           () => this.openReflection(origin.sourceThreadId, childId),
           0,
@@ -728,7 +728,7 @@ export class Magenta {
         const origin = this.chat.session.getOrigin(childId);
         void this.chat.deleteThread(childId).then(() => {
           this.reflectionsOverview?.render();
-          if (origin?.type === "reflect") {
+          if (origin?.kind === "reflect") {
             this.bufferManager
               .getMountedApp(threadKey(origin.sourceThreadId))
               ?.render();
@@ -744,7 +744,7 @@ export class Magenta {
   private renderActiveReflectionSource(childId: ThreadId | undefined): void {
     if (!childId) return;
     const origin = this.chat.session.getOrigin(childId);
-    if (origin?.type !== "reflect") return;
+    if (origin?.kind !== "reflect") return;
     this.bufferManager
       .getMountedApp(threadKey(origin.sourceThreadId))
       ?.render();
@@ -773,7 +773,7 @@ export class Magenta {
     reflectionId: ThreadId,
   ): Promise<boolean> {
     const origin = this.chat.session.getOrigin(reflectionId);
-    if (origin?.type !== "reflect") return false;
+    if (origin?.kind !== "reflect") return false;
     const source = origin.sourceThreadId;
     const window =
       this.chat.rightThreadId === source

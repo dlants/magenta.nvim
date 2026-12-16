@@ -11,9 +11,9 @@ import type {
   OperationResult,
   ProtocolSubmissionResult,
   ProtocolThreadState,
-  ReflectAnchor,
   ResourceRef,
   ScriptSandboxRoot,
+  SelectionAnchor,
   SubagentConfig,
   Submission,
   SystemInfo,
@@ -183,7 +183,7 @@ export type Msg =
     }
   | {
       type: "reflect-selection";
-      anchor?: ReflectAnchor;
+      anchor?: SelectionAnchor;
     }
   | {
       type: "rewind-message";

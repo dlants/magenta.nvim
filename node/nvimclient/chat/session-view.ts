@@ -1,4 +1,5 @@
 import type {
+  DerivedKind,
   PendingApproval,
   ProtocolSessionState,
   SessionThreadSummary,
@@ -41,21 +42,19 @@ export class SessionView {
     return this.byId.get(id)?.rootAncestorId ?? id;
   }
 
-  /** Threads derived from `id` by `type`, in creation order. */
-  listDerived<T extends ThreadOrigin["type"]>(
+  /** Threads derived from `id` (optionally of one kind), in creation order. */
+  listDerived(
     id: ThreadId,
-    type: T,
-  ): Array<{ threadId: ThreadId; origin: Extract<ThreadOrigin, { type: T }> }> {
-    const isType = (
-      o: ThreadOrigin | undefined,
-    ): o is Extract<ThreadOrigin, { type: T }> => o?.type === type;
-    const derived: Array<{
-      threadId: ThreadId;
-      origin: Extract<ThreadOrigin, { type: T }>;
-    }> = [];
+    kind?: DerivedKind,
+  ): Array<{ threadId: ThreadId; origin: ThreadOrigin }> {
+    const derived: Array<{ threadId: ThreadId; origin: ThreadOrigin }> = [];
     for (const t of this.current.threads) {
-      if (isType(t.origin) && t.origin.sourceThreadId === id) {
-        derived.push({ threadId: t.id, origin: t.origin });
+      const origin = t.origin;
+      if (
+        origin?.sourceThreadId === id &&
+        (kind === undefined || origin.kind === kind)
+      ) {
+        derived.push({ threadId: t.id, origin });
       }
     }
     return derived;

@@ -20,7 +20,8 @@ const origins: Record<string, ThreadOrigin> = {
 };
 function reflect(source: ThreadId): ThreadOrigin {
   return {
-    type: "reflect",
+    type: "derived",
+    kind: "reflect",
     sourceThreadId: source,
     anchor: {} as never,
   };

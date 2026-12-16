@@ -56,9 +56,10 @@ it("visual r creates an unsent reflect thread anchored on the selection", async 
     const reflectId = driver.magenta.chat.rightThreadId!;
     const origin = driver.magenta.chat.session.getOrigin(reflectId);
     expect(origin).toEqual({
-      type: "reflect",
+      type: "derived",
+      kind: "reflect",
       sourceThreadId: sourceId,
-      anchor: { messageIdx: 1, contentIdx: 0, reflectionText: "calls itself" },
+      anchor: { messageIdx: 1, contentIdx: 0, selectionText: "calls itself" },
     });
     expect(driver.mockAnthropic.mockClient.streams.length).toBe(requestsBefore);
 
@@ -136,7 +137,7 @@ it("linewise V inside one block reflects on the full line", async () => {
       "reflect",
     );
     expect(
-      (derived.origin.anchor as { reflectionText: string }).reflectionText,
+      (derived.origin.anchor as { selectionText: string }).selectionText,
     ).toBe("Second line here.");
   });
 });
@@ -208,8 +209,9 @@ it("highlights reflections, jumps with ]r/[r, and r on a highlight shows it", as
     });
     const shown = driver.magenta.chat.rightThreadId!;
     expect(driver.magenta.chat.session.getOrigin(shown)).toMatchObject({
-      type: "reflect",
-      anchor: { reflectionText: "calls itself" },
+      type: "derived",
+      kind: "reflect",
+      anchor: { selectionText: "calls itself" },
     });
   });
 });

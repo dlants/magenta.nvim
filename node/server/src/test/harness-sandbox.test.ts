@@ -132,8 +132,6 @@ it("sandbox bypass and write approvals use the fork owner", () =>
     );
     const fork = h.thread(forkId);
     expect(h.session.isSandboxBypassed(forkId)).toBe(false);
-    h.session.toggleSandboxBypass(id);
-    expect(h.session.isSandboxBypassed(forkId)).toBe(false);
 
     const writeIn = async (text: string) => {
       const done = h.send(fork, "write it");

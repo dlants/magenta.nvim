@@ -1,7 +1,7 @@
 import type { ApprovalId } from "../capabilities/sandbox-violation-handler.ts";
 import type {
-  ReflectAnchor,
   ScriptInvocationId,
+  SelectionAnchor,
   ThreadId,
 } from "../chat-types.ts";
 import type { NativeMessageIdx } from "../providers/provider-types.ts";
@@ -20,7 +20,7 @@ export type Operation =
       threadId: ThreadId;
       nativeMessageIdx?: NativeMessageIdx;
     }
-  | { type: "thread.reflect"; threadId: ThreadId; anchor?: ReflectAnchor }
+  | { type: "thread.reflect"; threadId: ThreadId; anchor?: SelectionAnchor }
   | { type: "thread.delete"; threadId: ThreadId }
   | {
       type: "thread.rewind";

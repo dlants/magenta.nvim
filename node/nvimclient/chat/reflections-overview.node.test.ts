@@ -10,13 +10,14 @@ import { expect, it } from "vitest";
 import { entryAtLine, orderedReflections } from "./reflections-overview.ts";
 
 function entry(id: string, messageIdx: number, contentIdx: number) {
-  const origin: Extract<ThreadOrigin, { type: "reflect" }> = {
-    type: "reflect",
+  const origin: ThreadOrigin = {
+    type: "derived",
+    kind: "reflect",
     sourceThreadId: "src" as ThreadId,
     anchor: {
       messageIdx: messageIdx as MessageIdx,
       contentIdx: contentIdx as ContentBlockIdx,
-      reflectionText: id as DisplayBufferText,
+      selectionText: id as DisplayBufferText,
     },
   };
   return { threadId: id as ThreadId, origin };

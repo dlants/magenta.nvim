@@ -637,7 +637,7 @@ ${contextFilesView(contextFilesData(thread), contextViewCtx(thread), {
 
   const renderForkIndicator = (fork: {
     childThreadId: ThreadId;
-    atMessageIdx: NativeMessageIdx;
+    atMessageIdx: MessageIdx;
   }) =>
     withBindings(
       withExtmark(d`↳ forked to thread ${fork.childThreadId.slice(-8)}\n`, {
@@ -655,7 +655,7 @@ ${contextFilesView(contextFilesData(thread), contextViewCtx(thread), {
   const session = thread.context.chat.session;
   const forkedTo = session.listDerived(thread.id, "fork").map((d) => ({
     childThreadId: d.threadId,
-    atMessageIdx: d.origin.nativeMessageIdx,
+    atMessageIdx: d.origin.anchor.messageIdx,
   }));
   const reflections = session.listDerived(thread.id, "reflect");
   const reflectionsFor = (
@@ -671,13 +671,7 @@ ${contextFilesView(contextFilesData(thread), contextViewCtx(thread), {
       )
       .flatMap(({ threadId, origin }) =>
         isSelectionAnchor(origin.anchor)
-          ? [
-              reflectionHighlight(
-                thread,
-                threadId,
-                origin.anchor.reflectionText,
-              ),
-            ]
+          ? [reflectionHighlight(thread, threadId, origin.anchor.selectionText)]
           : [],
       );
   const messageReflectionsAt = (messageIdx: number) => {
@@ -971,7 +965,7 @@ function renderMessageContent(
         anchor: {
           messageIdx,
           contentIdx,
-          reflectionText: range.text,
+          selectionText: range.text,
         },
       });
     },
@@ -995,16 +989,16 @@ function reflectionLabel(thread: NvimThread, childId: ThreadId): string {
 function reflectionHighlight(
   thread: NvimThread,
   childId: ThreadId,
-  reflectionText: DisplayBufferText,
+  selectionText: DisplayBufferText,
 ): NodeHighlight {
   const label = reflectionLabel(thread, childId);
   const quoted =
-    reflectionText.length > 40
-      ? `${reflectionText.slice(0, 40).replace(/\n/g, " ")}…`
-      : reflectionText.replace(/\n/g, " ");
+    selectionText.length > 40
+      ? `${selectionText.slice(0, 40).replace(/\n/g, " ")}…`
+      : selectionText.replace(/\n/g, " ");
   return {
     id: childId,
-    text: reflectionText,
+    text: selectionText,
     extmarkOptions: {
       hl_group:
         thread.context.chat.getActiveReflectionId() === childId
@@ -1438,7 +1432,7 @@ function renderMessageContentBlock(
     case "fork_notification": {
       const origin = thread.context.chat.session.getOrigin(thread.id);
       const parentThreadId =
-        origin?.type === "fork" ? origin.sourceThreadId : undefined;
+        origin?.kind === "fork" ? origin.sourceThreadId : undefined;
       const shortId = parentThreadId ? parentThreadId.slice(-8) : "unknown";
       const line = withExtmark(d`↰ forked from ${shortId}\n`, {
         hl_group: "@comment",

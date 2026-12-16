@@ -1,6 +1,5 @@
 import type { AgentTier } from "./agents/agents.ts";
 import type { ThinkingEffort } from "./provider-options.ts";
-import type { NativeMessageIdx } from "./providers/provider-types.ts";
 
 export type Role = "user" | "assistant";
 
@@ -24,36 +23,33 @@ export type ThreadType = "subagent" | "compact" | "root" | "reflect";
  * summaries included). Never compare it against message content. */
 export type DisplayBufferText = string & { __displayBufferText: true };
 
-export type ReflectAnchor = {
+/** A passage of a source thread a derived thread was started from. */
+export type SelectionAnchor = {
   /** Index into the source's ProviderMessage[]. */
   messageIdx: MessageIdx;
   /** Content block within that message. */
   contentIdx: ContentBlockIdx;
-  reflectionText: DisplayBufferText;
+  selectionText: DisplayBufferText;
 };
-
-/** A reflection on the whole thread, anchored to the last message that
+/** A derivation from the whole thread, anchored to the last message that
  * existed when it was started. */
 export type MessageAnchor = { messageIdx: MessageIdx };
-export type ReflectionOriginAnchor = ReflectAnchor | MessageAnchor;
+export type DerivedAnchor = SelectionAnchor | MessageAnchor;
 export function isSelectionAnchor(
-  anchor: ReflectionOriginAnchor,
-): anchor is ReflectAnchor {
-  return "reflectionText" in anchor;
+  anchor: DerivedAnchor,
+): anchor is SelectionAnchor {
+  return "selectionText" in anchor;
 }
+/** fork: clones the source's native prefix (reusing its prompt cache).
+ * reflect: a fresh thread seeded with an abridged transcript. */
+export type DerivedKind = "fork" | "reflect";
 /** How a thread was derived from another one it is not a subagent of. */
-export type ThreadOrigin =
-  | {
-      type: "fork";
-      sourceThreadId: ThreadId;
-      nativeMessageIdx: NativeMessageIdx;
-    }
-  | {
-      type: "reflect";
-      sourceThreadId: ThreadId;
-      anchor: ReflectionOriginAnchor;
-    };
-
+export type ThreadOrigin = {
+  type: "derived";
+  kind: DerivedKind;
+  sourceThreadId: ThreadId;
+  anchor: DerivedAnchor;
+};
 export type SubagentConfig = {
   agentName?: string | undefined;
   fastModel?: boolean | undefined;

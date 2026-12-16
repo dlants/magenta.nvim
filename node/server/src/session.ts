@@ -10,10 +10,11 @@ import {
 import type { ScriptRunner } from "./capabilities/script-runner.ts";
 import type { ThreadManager } from "./capabilities/thread-manager.ts";
 import type {
+  DerivedAnchor,
+  DerivedKind,
   MessageIdx,
-  ReflectAnchor,
-  ReflectionOriginAnchor,
   ScriptInvocationId,
+  SelectionAnchor,
   SubagentConfig,
   ThreadId,
   ThreadOrigin,
@@ -28,6 +29,7 @@ import type {
   AgentInput,
   NativeMessageIdx,
   Provider,
+  ProviderMessage,
 } from "./providers/provider-types.ts";
 import { buildReflectSeed } from "./reflect/seed.ts";
 import type { ScriptSandboxRoot } from "./scripts/script-manager.ts";
@@ -87,6 +89,8 @@ export type ThreadPreparation =
       type: "fork";
       options: ThreadOptions & { threadId: ThreadId };
       source: Thread;
+      anchor: DerivedAnchor;
+      /** Last native message the clone keeps (before turn-end extension). */
       nativeMessageIdx: NativeMessageIdx;
     }
   /** A fresh thread whose native log starts with `seed`; the source is
@@ -95,7 +99,7 @@ export type ThreadPreparation =
       type: "reflect";
       options: ThreadOptions & { threadId: ThreadId; threadType: "reflect" };
       source: Thread;
-      anchor: ReflectionOriginAnchor;
+      anchor: DerivedAnchor;
       seed: AgentInput[];
       /** Source context files the reflection treats as already read: their
        * contents are covered by the seed, so only later changes are sent. */
@@ -323,21 +327,18 @@ export class Session extends Emitter<SessionEvents> implements ThreadManager {
     return this.records.get(id)?.origin;
   }
 
-  /** Threads derived from `id` by `type`, in creation order. */
-  listDerived<T extends ThreadOrigin["type"]>(
+  /** Threads derived from `id` (optionally of one kind), in creation order. */
+  listDerived(
     id: ThreadId,
-    type: T,
-  ): Array<{ threadId: ThreadId; origin: Extract<ThreadOrigin, { type: T }> }> {
-    const derived: Array<{
-      threadId: ThreadId;
-      origin: Extract<ThreadOrigin, { type: T }>;
-    }> = [];
-    const isType = (
-      o: ThreadOrigin | undefined,
-    ): o is Extract<ThreadOrigin, { type: T }> => o?.type === type;
+    kind?: DerivedKind,
+  ): Array<{ threadId: ThreadId; origin: ThreadOrigin }> {
+    const derived: Array<{ threadId: ThreadId; origin: ThreadOrigin }> = [];
     for (const record of this.records.values()) {
       const origin = record.origin;
-      if (isType(origin) && origin.sourceThreadId === id) {
+      if (
+        origin?.sourceThreadId === id &&
+        (kind === undefined || origin.kind === kind)
+      ) {
         derived.push({ threadId: record.id, origin });
       }
     }
@@ -431,15 +432,13 @@ export class Session extends Emitter<SessionEvents> implements ThreadManager {
     this.approvals.get(id)?.rejectAll();
   }
 
-  /** Reflect threads share their source's sandbox, like subagents share
+  /** Derived threads share their source's sandbox, like subagents share
    * their parent's, though they are not its children for lifecycle. */
   private sandboxParentOf(id: ThreadId): ThreadId | undefined {
     const record = this.records.get(id);
     if (!record) return undefined;
     if (record.parentThreadId) return record.parentThreadId;
-    return record.origin?.type === "reflect"
-      ? record.origin.sourceThreadId
-      : undefined;
+    return record.origin?.sourceThreadId;
   }
 
   private getSandboxRootId(id: ThreadId): ThreadId {
@@ -650,19 +649,14 @@ The title must be a single line (no newlines) and a few words long (ideally arou
       state: "pending",
       parentThreadId: options.parent,
       origin:
-        request.type === "fork"
-          ? {
-              type: "fork",
+        request.type === "fresh"
+          ? undefined
+          : {
+              type: "derived",
+              kind: request.type,
               sourceThreadId: request.source.id,
-              nativeMessageIdx: request.nativeMessageIdx,
-            }
-          : request.type === "reflect"
-            ? {
-                type: "reflect",
-                sourceThreadId: request.source.id,
-                anchor: request.anchor,
-              }
-            : undefined,
+              anchor: request.anchor,
+            },
       ...(options.scriptInvocationId
         ? { scriptInvocationId: options.scriptInvocationId }
         : {}),
@@ -670,10 +664,6 @@ The title must be a single line (no newlines) and a few words long (ideally arou
       lastAttentionTime: Date.now(),
       options,
     };
-    // A fork starts its own tree, so it inherits its source's bypass state.
-    if (request.type === "fork" && !this.isSandboxBypassed(request.source.id)) {
-      this.sandboxed.add(id);
-    }
     this.records.set(id, record);
     this.results.set(id, new Defer());
     this.emit("changed", id);
@@ -850,52 +840,34 @@ The title must be a single line (no newlines) and a few words long (ideally arou
     };
   }
 
-  /** Fork a thread this session owns. The index is captured now; the clone
-   * truncates to it, so preparation racing ahead cannot widen the snapshot. */
-  forkThread(
+  /** Derive a thread from `sourceThreadId` at `selection`, or without one
+   * from the whole thread so far (anchored to its last message). A fork clones
+   * the source's native log up to the anchored message, a byte-identical
+   * prefix that reuses the source's prompt cache; a reflect is a fresh thread
+   * seeded with an abridged transcript. Nothing is sent until the user submits. */
+  deriveThread(
     sourceThreadId: ThreadId,
-    nativeMessageIdx?: NativeMessageIdx,
+    kind: DerivedKind,
+    selection?: SelectionAnchor,
   ): Promise<ThreadId | Aborted> {
     const source = this.records.get(sourceThreadId);
     if (source?.state !== "initialized") {
-      throw new Error(`Thread ${sourceThreadId} not available for forking`);
-    }
-    const {
-      parent: _parent,
-      inputMessages: _inputMessages,
-      contextFiles: _contextFiles,
-      label: _label,
-      ...options
-    } = source.options;
-    const index = nativeMessageIdx ?? source.thread.nativeMessageIdx;
-    return this.track(
-      this.create({
-        type: "fork",
-        options: { ...options, threadId: uuidv7() as ThreadId },
-        source: source.thread,
-        nativeMessageIdx: index,
-      }),
-    );
-  }
-
-  /** Create a reflect thread on a passage of `sourceThreadId`, or without an
-   * anchor on the whole thread so far (anchored to its last message). The seed is
-   * rendered now and written into the new thread's log; nothing is sent until
-   * the user submits. */
-  reflectThread(
-    sourceThreadId: ThreadId,
-    selection?: ReflectAnchor,
-  ): Promise<ThreadId | Aborted> {
-    const source = this.records.get(sourceThreadId);
-    if (source?.state !== "initialized") {
-      throw new Error(`Thread ${sourceThreadId} not available for reflection`);
+      throw new Error(`Thread ${sourceThreadId} not available for ${kind}`);
     }
     const history = source.thread.getProviderMessages();
-    const anchor: ReflectionOriginAnchor = selection ?? {
+    const anchor: DerivedAnchor = selection ?? {
       messageIdx: (history.length - 1) as MessageIdx,
     };
-    if (anchor.messageIdx < 0 || anchor.messageIdx >= history.length) {
-      throw new Error(`Reflect anchor message ${anchor.messageIdx} not found`);
+    // A whole-thread fork keeps everything, including an empty thread.
+    if (kind === "fork" && !selection) {
+      return this.createFork(source, anchor, source.thread.nativeMessageIdx);
+    }
+    const message = history[anchor.messageIdx];
+    if (!message) {
+      throw new Error(`Anchor message ${anchor.messageIdx} not found`);
+    }
+    if (kind === "fork") {
+      return this.createFork(source, anchor, lastNativeIdxOf(message));
     }
     const seed = buildReflectSeed({ history, anchor });
     return this.track(
@@ -918,7 +890,58 @@ The title must be a single line (no newlines) and a few words long (ideally arou
       }),
     );
   }
-
+  /** Transitional wrapper until the client derives by anchor: forks at the
+   * message containing `nativeMessageIdx` (default: the last one). */
+  forkThread(
+    sourceThreadId: ThreadId,
+    nativeMessageIdx?: NativeMessageIdx,
+  ): Promise<ThreadId | Aborted> {
+    const source = this.records.get(sourceThreadId);
+    if (source?.state !== "initialized") {
+      throw new Error(`Thread ${sourceThreadId} not available for forking`);
+    }
+    if (nativeMessageIdx === undefined) {
+      return this.deriveThread(sourceThreadId, "fork");
+    }
+    const history = source.thread.getProviderMessages();
+    const messageIdx = history.findLastIndex(
+      (m) => m.content.length > 0 && lastNativeIdxOf(m) <= nativeMessageIdx,
+    );
+    return this.createFork(
+      source,
+      { messageIdx: messageIdx as MessageIdx },
+      nativeMessageIdx,
+    );
+  }
+  private createFork(
+    source: Extract<SessionThread, { state: "initialized" }>,
+    anchor: DerivedAnchor,
+    nativeMessageIdx: NativeMessageIdx,
+  ): Promise<ThreadId | Aborted> {
+    const {
+      parent: _parent,
+      inputMessages: _inputMessages,
+      contextFiles: _contextFiles,
+      label: _label,
+      ...options
+    } = source.options;
+    return this.track(
+      this.create({
+        type: "fork",
+        options: { ...options, threadId: uuidv7() as ThreadId },
+        source: source.thread,
+        anchor,
+        nativeMessageIdx,
+      }),
+    );
+  }
+  /** Transitional wrapper until the client calls `deriveThread`. */
+  reflectThread(
+    sourceThreadId: ThreadId,
+    selection?: SelectionAnchor,
+  ): Promise<ThreadId | Aborted> {
+    return this.deriveThread(sourceThreadId, "reflect", selection);
+  }
   async spawnThread(
     opts: Parameters<ThreadManager["spawnThread"]>[0],
   ): Promise<ThreadId | Aborted> {
@@ -996,8 +1019,8 @@ The title must be a single line (no newlines) and a few words long (ideally arou
     for (const child of this.buildChildrenMap().get(id) ?? []) {
       this.deleteThread(child);
     }
-    // Reflections explain this thread; they are meaningless without it.
-    for (const { threadId } of this.listDerived(id, "reflect")) {
+    // Derived threads hang off this thread; they go with it.
+    for (const { threadId } of this.listDerived(id)) {
       this.deleteThread(threadId);
     }
     const record = this.records.get(id);
@@ -1061,4 +1084,11 @@ The title must be a single line (no newlines) and a few words long (ideally arou
     })();
     return this.disposal;
   }
+}
+
+/** The last native message backing a display message. */
+function lastNativeIdxOf(message: ProviderMessage): NativeMessageIdx {
+  return Math.max(
+    ...message.content.map((c) => c.nativeMessageIdx),
+  ) as NativeMessageIdx;
 }

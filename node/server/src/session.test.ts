@@ -86,9 +86,10 @@ it("records fork origins on the server", async () => {
   const idx = record.thread.nativeMessageIdx;
   const forkId = await created(session.forkThread(id, idx));
   expect(session.getOrigin(forkId)).toEqual({
-    type: "fork",
+    type: "derived",
+    kind: "fork",
     sourceThreadId: id,
-    nativeMessageIdx: idx,
+    anchor: { messageIdx: -1 },
   });
   expect(session.getOrigin(id)).toBeUndefined();
   expect(session.listDerived(id, "fork").map((d) => d.threadId)).toEqual([
@@ -581,11 +582,12 @@ it("creates a reflect thread seeded from the source without sending", async () =
   const anchor = {
     messageIdx: 1 as MessageIdx,
     contentIdx: 0 as ContentBlockIdx,
-    reflectionText: "calls itself" as DisplayBufferText,
+    selectionText: "calls itself" as DisplayBufferText,
   };
   const reflectId = await created(session.reflectThread(id, anchor));
   expect(session.getOrigin(reflectId)).toEqual({
-    type: "reflect",
+    type: "derived",
+    kind: "reflect",
     sourceThreadId: id,
     anchor,
   });
@@ -658,7 +660,7 @@ it("rejects reflecting on a missing message or an unavailable source", async () 
   const anchorAt = (messageIdx: number) => ({
     messageIdx: messageIdx as MessageIdx,
     contentIdx: 0 as ContentBlockIdx,
-    reflectionText: "x" as DisplayBufferText,
+    selectionText: "x" as DisplayBufferText,
   });
   expect(() => session.reflectThread(id, anchorAt(-1))).toThrow();
   expect(() => session.reflectThread(id, anchorAt(0))).toThrow();
@@ -700,14 +702,14 @@ it("deletes nested and pending reflections with their source", async () => {
   const anchor = {
     messageIdx: 1 as MessageIdx,
     contentIdx: 0 as ContentBlockIdx,
-    reflectionText: "hello" as DisplayBufferText,
+    selectionText: "hello" as DisplayBufferText,
   };
   const reflectId = await created(session.reflectThread(id, anchor));
   const nestedId = await created(
     session.reflectThread(reflectId, {
       ...anchor,
       messageIdx: 0 as MessageIdx,
-      reflectionText: "[thread context]" as DisplayBufferText,
+      selectionText: "[thread context]" as DisplayBufferText,
     }),
   );
   const pendingCreation = session.reflectThread(id, anchor);
@@ -743,11 +745,12 @@ it("owns approvals and bypass: toggling a root approves its subtree, forks inher
   expect(session.getPendingApprovals(childId).size).toBe(0);
   expect(session.isSandboxBypassed(rootId)).toBe(true);
   expect(session.isSandboxBypassed(childId)).toBe(true);
+  // A derived fork shares its source's sandbox root.
   const forkId = await created(session.forkThread(rootId));
   expect(session.isSandboxBypassed(forkId)).toBe(true);
   session.toggleSandboxBypass(rootId);
   expect(session.isSandboxBypassed(rootId)).toBe(false);
-  expect(session.isSandboxBypassed(forkId)).toBe(true);
+  expect(session.isSandboxBypassed(forkId)).toBe(false);
 });
 
 it("delegates bypass of an externally owned root to that root", async () => {

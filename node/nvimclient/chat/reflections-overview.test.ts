@@ -35,7 +35,7 @@ async function reflect(driver: Driver, source: ThreadId, text: string) {
     {
       messageIdx: 1 as MessageIdx,
       contentIdx: 0 as ContentBlockIdx,
-      reflectionText: text as DisplayBufferText,
+      selectionText: text as DisplayBufferText,
     },
   );
 }

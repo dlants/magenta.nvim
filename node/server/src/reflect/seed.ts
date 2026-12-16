@@ -1,7 +1,4 @@
-import {
-  isSelectionAnchor,
-  type ReflectionOriginAnchor,
-} from "../chat-types.ts";
+import { type DerivedAnchor, isSelectionAnchor } from "../chat-types.ts";
 import {
   buildToolInfoMap,
   renderContentBlock,
@@ -24,7 +21,7 @@ const TOOL_RESULT_MAX_CHARS = 1000;
  * becomes message text. */
 export function buildReflectSeed(args: {
   history: ReadonlyArray<ProviderMessage>;
-  anchor: ReflectionOriginAnchor;
+  anchor: DerivedAnchor;
 }): AgentInput[] {
   const { history, anchor } = args;
   const rendered = renderReflectHistory(
@@ -35,7 +32,7 @@ export function buildReflectSeed(args: {
     text: `<thread-context>\n${rendered}\n</thread-context>`,
   };
   if (!isSelectionAnchor(anchor)) return [context];
-  const quoted = anchor.reflectionText
+  const quoted = anchor.selectionText
     .split("\n")
     .map((line) => `> ${line}`)
     .join("\n");

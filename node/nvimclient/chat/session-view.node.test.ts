@@ -26,10 +26,18 @@ it("listDerived filters by origin type and source; buildChildrenMap skips roots"
   const state = {
     threads: [
       summary("a"),
-      summary("f1", { origin: { type: "fork", sourceThreadId: id("a") } }),
-      summary("r1", { origin: { type: "reflect", sourceThreadId: id("a") } }),
-      summary("f2", { origin: { type: "fork", sourceThreadId: id("a") } }),
-      summary("fb", { origin: { type: "fork", sourceThreadId: id("b") } }),
+      summary("f1", {
+        origin: { type: "derived", kind: "fork", sourceThreadId: id("a") },
+      }),
+      summary("r1", {
+        origin: { type: "derived", kind: "reflect", sourceThreadId: id("a") },
+      }),
+      summary("f2", {
+        origin: { type: "derived", kind: "fork", sourceThreadId: id("a") },
+      }),
+      summary("fb", {
+        origin: { type: "derived", kind: "fork", sourceThreadId: id("b") },
+      }),
       summary("c1", { parentThreadId: id("a"), rootAncestorId: id("a") }),
       summary("c2", { parentThreadId: id("a"), rootAncestorId: id("a") }),
       summary("g", { parentThreadId: id("c1"), rootAncestorId: id("a") }),

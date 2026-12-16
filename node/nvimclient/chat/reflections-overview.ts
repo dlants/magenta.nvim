@@ -1,8 +1,4 @@
-import type {
-  ReflectionOriginAnchor,
-  ThreadId,
-  ThreadOrigin,
-} from "@magenta/server";
+import type { DerivedAnchor, ThreadId, ThreadOrigin } from "@magenta/server";
 import { isSelectionAnchor } from "@magenta/server";
 import { NvimBuffer } from "../nvim/buffer.ts";
 import type { Nvim } from "../nvim/nvim-node/index.ts";
@@ -13,7 +9,7 @@ import type { SessionView } from "./session-view.ts";
 
 export type ReflectionEntry = {
   threadId: ThreadId;
-  origin: Extract<ThreadOrigin, { type: "reflect" }>;
+  origin: ThreadOrigin;
 };
 export type ReflectionTreeEntry = ReflectionEntry & { depth: number };
 
@@ -25,7 +21,7 @@ export function reflectionRoot(
   let id = threadId;
   for (;;) {
     const origin = session.getOrigin(id);
-    if (origin?.type !== "reflect") return id;
+    if (origin?.kind !== "reflect") return id;
     id = origin.sourceThreadId;
   }
 }
@@ -62,7 +58,7 @@ export function orderedReflections(
     .map(({ entry }) => entry);
 }
 
-function contentOrder(anchor: ReflectionOriginAnchor): number {
+function contentOrder(anchor: DerivedAnchor): number {
   return isSelectionAnchor(anchor) ? anchor.contentIdx : Infinity;
 }
 const HEADER_LINES = 2;
@@ -89,7 +85,7 @@ export function renderReflectionsOverview({
   }
   return d`${header}${entries.map(({ threadId, origin, depth }) =>
     withBindings(
-      d`${"  ".repeat(depth)}> ${truncate(isSelectionAnchor(origin.anchor) ? origin.anchor.reflectionText : "(whole thread)", 60)} — ${truncate(label(threadId), 40)}\n`,
+      d`${"  ".repeat(depth)}> ${truncate(isSelectionAnchor(origin.anchor) ? origin.anchor.selectionText : "(whole thread)", 60)} — ${truncate(label(threadId), 40)}\n`,
       {
         "<CR>": () => onOpen(threadId),
         dd: () => onDelete(threadId),
