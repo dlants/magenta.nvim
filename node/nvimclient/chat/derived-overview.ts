@@ -139,7 +139,7 @@ export class DerivedOverview {
     await buffer.setOption("swapfile", false);
     await buffer.setDisplayKeymaps();
     await nvim.call("nvim_exec_lua", [
-      `require("magenta.keymaps").set_derived_buffer_keymaps(...)`,
+      `require("magenta.keymaps").setDerivedBufferKeymaps(...)`,
       [buffer.id],
     ]);
     const app = TEA.createApp<undefined>({

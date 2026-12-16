@@ -165,6 +165,7 @@ Archive: old archives contain `{ type: "fork", nativeMessageIdx }` / `{ type: "r
   - `buildReflectSeed`/`renderReflectHistory` keep their names: they build only the reflect-kind seed, so "reflect" is accurate.
   - `fork_notification` is not dead: `ThreadCore.clone` still appends it and views/archive render it. Kept.
   - Reflection-focused prose in the REFLECTIONS help section left as is beyond the `F` addition.
+  - Review follow-up: lua `show_derived`/`set_derived_buffer_keymaps` renamed to camelCase `showDerived`/`setDerivedBufferKeymaps` (caller in `derived-overview.ts` updated). Other `M.set_*_buffer_keymaps` left as is.
 
 # Open questions
 
