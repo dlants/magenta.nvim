@@ -530,8 +530,8 @@ export class Sidebar {
     }
   }
 
-  async scrollToLastUserMessage() {
-    const { displayWindow } = await this.getWindowIfVisible();
+  async scrollToLastUserMessage(column: SidebarColumnName) {
+    const { displayWindow } = await this.getWindowIfVisible(column);
     if (displayWindow) {
       const displayBuffer = await displayWindow.buffer();
       const lines = await displayBuffer.getLines({
@@ -553,25 +553,26 @@ export class Sidebar {
     }
   }
 
-  async setCursorToBottom() {
-    const { displayWindow } = await this.getWindowIfVisible();
+  async setCursorToBottom(column: SidebarColumnName) {
+    const { displayWindow } = await this.getWindowIfVisible(column);
     if (displayWindow) {
       await displayWindow.cursorToEnd();
       await displayWindow.zb();
     }
   }
 
-  async getWindowIfVisible(): Promise<{
+  async getWindowIfVisible(column: SidebarColumnName = "left"): Promise<{
     displayWindow?: NvimWindow | undefined;
     inputWindow?: NvimWindow | undefined;
   }> {
     if (this.state.state !== "visible") {
       return {};
     }
-
-    const { displayWindow, inputWindow } = this.state;
+    const windows = column === "left" ? this.state : this.state.right;
+    if (!windows) return {};
+    const { displayWindow, inputWindow } = windows;
     const displayWindowValid = await displayWindow.valid();
-    const inputWindowValid = await inputWindow.valid();
+    const inputWindowValid = inputWindow ? await inputWindow.valid() : false;
 
     return {
       displayWindow: displayWindowValid ? displayWindow : undefined,

@@ -268,3 +268,73 @@ it("overview -> thread reuses the display window and opens a sized input", async
     expect(winbar).not.toBe("");
   });
 });
+async function winLines(driver: Driver, winId: number): Promise<string[]> {
+  const buf = await driver.nvim.call("nvim_win_get_buf", [winId]);
+  return (await driver.nvim.call("nvim_buf_get_lines", [
+    buf,
+    0,
+    -1,
+    false,
+  ])) as string[];
+}
+it("submitting in the right column scrolls the right display, not the left", async () => {
+  await withDriver({}, async (driver) => {
+    await setup(driver);
+    const { display, input } = await rightWindows(driver);
+    const leftDisplay = driver.getVisibleState().displayWindow.id;
+    await driver.nvim.call("nvim_win_set_cursor", [leftDisplay, [1, 0]]);
+    const inputBuf = (await driver.nvim.call("nvim_win_get_buf", [
+      input.id,
+    ])) as number;
+    await driver.nvim.call("nvim_buf_set_lines", [
+      inputBuf,
+      0,
+      -1,
+      false,
+      ["Reflect on this"],
+    ]);
+    await driver.magenta.command("send", inputBuf as never);
+    const request = await driver.mockAnthropic.awaitPendingStream();
+    request.respond({
+      stopReason: "end_turn",
+      text: "Reflected.",
+      toolRequests: [],
+    });
+    // scrollToLastUserMessage leaves the cursor at the end of the buffer.
+    await pollUntil(async () => {
+      const lines = await winLines(driver, display.id);
+      if (!lines.join("\n").includes("Reflect on this")) {
+        throw new Error("user message not rendered");
+      }
+      const [row] = (await driver.nvim.call("nvim_win_get_cursor", [
+        display.id,
+      ])) as [number, number];
+      if (row !== lines.length) {
+        throw new Error(`right cursor ${row}, expected ${lines.length}`);
+      }
+    });
+    const [leftRow] = (await driver.nvim.call("nvim_win_get_cursor", [
+      leftDisplay,
+    ])) as [number, number];
+    expect(leftRow).toBe(1);
+  });
+});
+it("clipboard paste targets the right column's input when it was last focused", async () => {
+  await withDriver({}, async (driver) => {
+    const { child } = await setup(driver);
+    const { input } = await rightWindows(driver);
+    driver.magenta.chat.recordCursorThread(child);
+    await driver.magenta.onClipboardTextPaste("pasted into reflection");
+    await pollUntil(async () => {
+      const lines = await winLines(driver, input.id);
+      if (!lines.join("\n").includes("pasted into reflection")) {
+        throw new Error(lines.join("\n"));
+      }
+    });
+    const leftInput = await winLines(
+      driver,
+      driver.getVisibleState().inputWindow.id,
+    );
+    expect(leftInput.join("\n")).not.toContain("pasted into reflection");
+  });
+});

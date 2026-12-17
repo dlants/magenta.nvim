@@ -448,6 +448,11 @@ export class Magenta {
     return { ...base, activeProfile };
   }
 
+  private threadColumn(threadId: ThreadId): SidebarColumnName | undefined {
+    if (this.chat.rightThreadId === threadId) return "right";
+    if (this.chat.leftThreadId === threadId) return "left";
+    return undefined;
+  }
   private columnThreadId(column: SidebarColumnName): ThreadId | undefined {
     return column === "left" ? this.chat.leftThreadId : this.chat.rightThreadId;
   }
@@ -501,7 +506,7 @@ export class Magenta {
     if (this.chat.rightThreadId === id) await this.focusRightInput();
     this.dispatch({
       type: "sidebar-msg",
-      msg: { type: "set-cursor-to-bottom" },
+      msg: { type: "set-cursor-to-bottom", threadId: id },
     });
   }
 
@@ -861,13 +866,13 @@ export class Magenta {
         break;
       }
       case "scroll-to-last-user-message": {
-        const activeMountedApp = this.bufferManager.getMountedApp(
-          this.getActiveKey(),
-        );
-        if (activeMountedApp) {
+        const column = this.threadColumn(msg.threadId);
+        const activeMountedApp =
+          column && this.bufferManager.getMountedApp(threadKey(msg.threadId));
+        if (column && activeMountedApp) {
           (async () => {
             await activeMountedApp.waitForNextRender();
-            await this.sidebar.scrollToLastUserMessage();
+            await this.sidebar.scrollToLastUserMessage(column);
           })().catch((error: Error) =>
             this.nvim.logger.error(
               `Error scrolling to last user message: ${`${error.message}\n${error.stack}`}`,
@@ -877,13 +882,16 @@ export class Magenta {
         break;
       }
       case "set-cursor-to-bottom": {
-        const activeMountedApp = this.bufferManager.getMountedApp(
-          this.getActiveKey(),
-        );
-        if (activeMountedApp) {
+        const column = msg.threadId ? this.threadColumn(msg.threadId) : "left";
+        const activeMountedApp =
+          column &&
+          this.bufferManager.getMountedApp(
+            msg.threadId ? threadKey(msg.threadId) : this.getActiveKey(),
+          );
+        if (column && activeMountedApp) {
           (async () => {
             await activeMountedApp.waitForRender();
-            await this.sidebar.setCursorToBottom();
+            await this.sidebar.setCursorToBottom(column);
           })().catch((error: Error) =>
             this.nvim.logger.error(
               `Error setting cursor to bottom: ${`${error.message}\n${error.stack}`}`,
@@ -1598,7 +1606,10 @@ ${lines.join("\n")}
     const thread = this.externalTargetThread();
     if (!thread) return;
     await this.revealThread(thread.id);
-    await this.activeBuffers.inputBuffer.setLines({
+    const { inputBuffer } = await this.bufferManager.ensureActiveIsMounted(
+      threadKey(thread.id),
+    );
+    await inputBuffer.setLines({
       start: -1 as Row0Indexed,
       end: -1 as Row0Indexed,
       lines: content.split("\n") as Line[],

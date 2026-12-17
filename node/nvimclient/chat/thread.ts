@@ -388,7 +388,7 @@ export class NvimThread {
       () =>
         this.context.dispatch({
           type: "sidebar-msg",
-          msg: { type: "scroll-to-last-user-message" },
+          msg: { type: "scroll-to-last-user-message", threadId: this.id },
         }),
       SCROLL_DELAY_MS,
     );

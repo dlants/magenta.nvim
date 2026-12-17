@@ -11,9 +11,12 @@ export type SidebarMsg =
     }
   | {
       type: "scroll-to-last-user-message";
+      threadId: ThreadId;
     }
   | {
       type: "set-cursor-to-bottom";
+      /** Defaults to the left column. */
+      threadId?: ThreadId;
     };
 
 export type RootMsg =
