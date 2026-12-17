@@ -14,7 +14,6 @@ magenta-@diag	magenta-commands-keymaps.txt	/*magenta-@diag*
 magenta-@diff	magenta-commands-keymaps.txt	/*magenta-@diff*
 magenta-@fast	magenta-commands-keymaps.txt	/*magenta-@fast*
 magenta-@file	magenta-commands-keymaps.txt	/*magenta-@file*
-magenta-@fork	magenta-commands-keymaps.txt	/*magenta-@fork*
 magenta-@qf	magenta-commands-keymaps.txt	/*magenta-@qf*
 magenta-@staged	magenta-commands-keymaps.txt	/*magenta-@staged*
 magenta-agent-config	magenta-subagents.txt	/*magenta-agent-config*

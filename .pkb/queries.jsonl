@@ -88,3 +88,4 @@
 {"timestamp":"2026-11-14T18:16:15Z","query":"thread token usage tracking display -k 6","commit":"49dbf722a8b335b2c32f255b80be20f0dd9a84f8"}
 {"timestamp":"2026-11-16T16:27:19Z","query":"thread archive write to disk -k 4","commit":"f55c5fc6fdb4f2a497bec8b60a882a29ba2b32d8"}
 {"timestamp":"2026-11-16T16:27:20Z","query":"thread overview link to archive view -k 4","commit":"f55c5fc6fdb4f2a497bec8b60a882a29ba2b32d8"}
+{"timestamp":"2026-12-17T03:43:29Z","query":"derived thread right pane input buffer scroll paste -k 8","commit":"6b397e49ff44cd4fc8a1116890c78add3243a1a6"}
