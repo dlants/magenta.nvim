@@ -85,3 +85,6 @@
 {"timestamp":"2026-11-03T21:38:18Z","query":"GitSupervisor git repo watching -k 8","commit":"5d9668b381b18699f9f0b7a21340df7d0bcce0c6"}
 {"timestamp":"2026-11-03T21:38:20Z","query":"user-defined scripts configured discovered run ScriptManager catalog child process IPC -k 8","commit":"5d9668b381b18699f9f0b7a21340df7d0bcce0c6"}
 {"timestamp":"2026-11-04T21:00:40Z","query":"thread overview buffer rendering list of threads -k 5","commit":"a9fc50170433832830d69a09713e95b396bc98e6"}
+{"timestamp":"2026-11-14T18:16:15Z","query":"thread token usage tracking display -k 6","commit":"49dbf722a8b335b2c32f255b80be20f0dd9a84f8"}
+{"timestamp":"2026-11-16T16:27:19Z","query":"thread archive write to disk -k 4","commit":"f55c5fc6fdb4f2a497bec8b60a882a29ba2b32d8"}
+{"timestamp":"2026-11-16T16:27:20Z","query":"thread overview link to archive view -k 4","commit":"f55c5fc6fdb4f2a497bec8b60a882a29ba2b32d8"}

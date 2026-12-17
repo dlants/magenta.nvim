@@ -10,11 +10,11 @@ import {
   parseDelivery,
   pendingMessage,
   probeAndSaveClipboardImage,
+  type RequestedAnchor,
   readArchivedThreadLog,
   readThreadMeta,
   renderThreadLogToMarkdown,
   type Sandbox,
-  type SelectionAnchor,
   type ServerSessionHost,
   type SessionId,
   startSandbox,
@@ -574,12 +574,13 @@ export class Magenta {
   async deriveAndSwitch(
     sourceThreadId: ThreadId,
     kind: DerivedKind,
-    anchor?: SelectionAnchor,
+    anchor?: RequestedAnchor,
   ): Promise<ThreadId | Aborted> {
     const duplicate =
       anchor &&
+      isSelectionAnchor(anchor) &&
       this.chat.session
-        .listDerived(sourceThreadId, kind)
+        .listDerived(sourceThreadId)
         .some(
           ({ origin }) =>
             isSelectionAnchor(origin.anchor) &&
@@ -588,7 +589,7 @@ export class Magenta {
             origin.anchor.selectionText === anchor.selectionText,
         );
     if (duplicate) {
-      await notify(this.nvim, `This selection already has a ${kind}.`);
+      await notify(this.nvim, "This selection already has a derived thread.");
       return ABORTED;
     }
     const threadId = await this.chat.createThread({
@@ -608,7 +609,7 @@ export class Magenta {
     } else {
       await this.syncActiveView();
     }
-    if (kind === "fork" && anchor) {
+    if (kind === "fork" && anchor && isSelectionAnchor(anchor)) {
       const buffers = this.bufferManager.getThreadBuffers(threadId);
       await buffers?.inputBuffer.setLines({
         start: 0 as Row0Indexed,

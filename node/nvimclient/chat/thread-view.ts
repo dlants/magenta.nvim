@@ -813,6 +813,7 @@ ${contextFilesView(contextFilesData(thread), contextViewCtx(thread), {
         message.usage,
         isLastBlock,
         reflectionsFor(messageIdx as MessageIdx, contentIdx as ContentBlockIdx),
+        messageIdx === messages.length - 1,
       );
     });
 
@@ -890,6 +891,7 @@ function renderMessageContent(
   messageUsage: Usage | undefined,
   isLastBlock: boolean,
   highlights: NodeHighlight[],
+  isLastMessage: boolean,
 ): VDOMNode {
   const inner = renderMessageContentBlock(
     content,
@@ -903,13 +905,19 @@ function renderMessageContent(
   // Wrap the inner block in a fresh `d` node so that its own bindings (e.g.
   // <CR> to expand a thinking block) live on a child node and continue to
   // take precedence per getBindings' "most specific wins" traversal. The F/r
-  // bindings live on the outer wrapper.
+  // bindings live on the outer wrapper. Without a selection they act on this
+  // message, except on the last message, where the whole thread is meant (a
+  // whole-thread fork also keeps trailing context after the last message).
   const derive =
     (kind: DerivedKind) =>
     (ctx: BoundBindingCtx): void => {
       const range = ctx.selection?.range;
       if (!ctx.selection) {
-        dispatch({ type: "derive", kind });
+        dispatch(
+          isLastMessage
+            ? { type: "derive", kind }
+            : { type: "derive", kind, anchor: { messageIdx } },
+        );
         return;
       }
       if (!range) return;
@@ -1410,25 +1418,9 @@ function renderMessageContentBlock(
       );
     }
 
-    case "fork_notification": {
-      const origin = thread.context.chat.session.getOrigin(thread.id);
-      const parentThreadId =
-        origin?.kind === "fork" ? origin.sourceThreadId : undefined;
-      const shortId = parentThreadId ? parentThreadId.slice(-8) : "unknown";
-      const line = withExtmark(d`↰ forked from ${shortId}\n`, {
-        hl_group: "@comment",
-      });
-      if (!parentThreadId) {
-        return line;
-      }
-      return withBindings(line, {
-        "<CR>": () =>
-          thread.context.dispatch({
-            type: "select-thread-effect",
-            id: parentThreadId,
-          }),
-      });
-    }
+    case "fork_notification":
+      // The derived UI (right pane, source anchor) already shows the origin.
+      return d``;
 
     case "context_update":
       // Rendered via thread.state.messageViewState

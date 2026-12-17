@@ -12,9 +12,9 @@ import type {
   OperationResult,
   ProtocolSubmissionResult,
   ProtocolThreadState,
+  RequestedAnchor,
   ResourceRef,
   ScriptSandboxRoot,
-  SelectionAnchor,
   SubagentConfig,
   Submission,
   SystemInfo,
@@ -180,7 +180,7 @@ export type Msg =
   | {
       type: "derive";
       kind: DerivedKind;
-      anchor?: SelectionAnchor;
+      anchor?: RequestedAnchor;
     }
   | {
       type: "rewind-message";

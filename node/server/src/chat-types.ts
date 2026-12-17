@@ -36,6 +36,8 @@ export type SelectionAnchor = {
  * message (an empty thread). */
 export type MessageAnchor = { messageIdx: MessageIdx | undefined };
 export type DerivedAnchor = SelectionAnchor | MessageAnchor;
+/** What a client may ask to derive from: a selection, or a whole message. */
+export type RequestedAnchor = SelectionAnchor | { messageIdx: MessageIdx };
 export function isSelectionAnchor(
   anchor: DerivedAnchor,
 ): anchor is SelectionAnchor {

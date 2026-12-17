@@ -13,8 +13,8 @@ import type {
   DerivedAnchor,
   DerivedKind,
   MessageIdx,
+  RequestedAnchor,
   ScriptInvocationId,
-  SelectionAnchor,
   SubagentConfig,
   ThreadId,
   ThreadOrigin,
@@ -848,7 +848,7 @@ The title must be a single line (no newlines) and a few words long (ideally arou
   deriveThread(
     sourceThreadId: ThreadId,
     kind: DerivedKind,
-    selection?: SelectionAnchor,
+    requested?: RequestedAnchor,
   ): Promise<ThreadId | Aborted> {
     const source = this.records.get(sourceThreadId);
     if (source?.state !== "initialized") {
@@ -856,11 +856,11 @@ The title must be a single line (no newlines) and a few words long (ideally arou
     }
     const history = source.thread.getProviderMessages();
     const lastIdx = history.length - 1;
-    const anchor: DerivedAnchor = selection ?? {
+    const anchor: DerivedAnchor = requested ?? {
       messageIdx: lastIdx >= 0 ? (lastIdx as MessageIdx) : undefined,
     };
     // A whole-thread fork keeps everything, including an empty thread.
-    if (kind === "fork" && !selection) {
+    if (kind === "fork" && !requested) {
       return this.createFork(source, anchor, source.thread.nativeMessageIdx);
     }
     if (anchor.messageIdx === undefined) {

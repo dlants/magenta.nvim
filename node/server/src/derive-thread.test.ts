@@ -59,6 +59,33 @@ it("a derived fork's first request extends the source's native prefix", () =>
     expect(JSON.stringify(sent.at(-1))).toContain("follow-up");
   }));
 
+it("a message anchor derives from that message without a selection", () =>
+  withHarness({}, async (h) => {
+    const { id, thread } = await h.createRoot();
+    await exchange(h, thread, "first", "one");
+    await exchange(h, thread, "second", "two");
+    const anchor = { messageIdx: 1 as MessageIdx };
+    const forkId = await created(h.session.deriveThread(id, "fork", anchor));
+    expect(h.session.getOrigin(forkId)).toEqual({
+      type: "derived",
+      kind: "fork",
+      sourceThreadId: id,
+      anchor,
+    });
+    void h.send(h.thread(forkId), "follow-up");
+    const forkSent = JSON.stringify((await h.nextStream()).params.messages);
+    expect(forkSent).toContain("one");
+    expect(forkSent).not.toContain("second");
+
+    const reflectId = await created(
+      h.session.deriveThread(id, "reflect", anchor),
+    );
+    void h.send(h.thread(reflectId), "why?");
+    const reflectSent = JSON.stringify((await h.nextStream()).params.messages);
+    expect(reflectSent).toContain("one");
+    expect(reflectSent).not.toContain("two");
+    expect(reflectSent).not.toContain("The user selected");
+  }));
 it("a fork anchored on a tool_use message keeps its tool_result", () =>
   withHarness({ files }, async (h) => {
     const { id, thread } = await h.createRoot();

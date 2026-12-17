@@ -125,10 +125,24 @@ it("visual F opens a derived fork in the right pane with the quoted selection", 
   });
 });
 
-it("normal F forks the whole thread with an empty input", async () => {
+it("normal F on an earlier message forks at that message", async () => {
   await withDriver({}, async (driver) => {
     await twoTurns(driver);
     await driver.pressOnDisplayMessage("The capital of France is Paris.", "F");
+    const forkId = await awaitRightThread(driver);
+    const messages = forkedMessages(driver, forkId);
+    expect(messages).toHaveLength(2);
+    expect(JSON.stringify(messages)).not.toContain("Germany");
+    expect(await rightInputLines(driver, forkId)).toEqual([""]);
+  });
+});
+it("normal F on the last message forks the whole thread", async () => {
+  await withDriver({}, async (driver) => {
+    await twoTurns(driver);
+    await driver.pressOnDisplayMessage(
+      "The capital of Germany is Berlin.",
+      "F",
+    );
     const forkId = await awaitRightThread(driver);
     expect(forkedMessages(driver, forkId)).toHaveLength(4);
     expect(await rightInputLines(driver, forkId)).toEqual([""]);
@@ -215,7 +229,7 @@ it("the derived overview lists a fork and a reflection, and - pops back", async 
     });
   });
 });
-it("duplicate detection is per kind: reflect + fork allowed, second fork rejected", async () => {
+it("a selection with a reflection cannot also be forked", async () => {
   await withDriver({}, async (driver) => {
     const sourceId = await twoTurns(driver);
     await visualOn(driver, "France is Paris", "vllllllllllllllr");
@@ -224,22 +238,11 @@ it("duplicate detection is per kind: reflect + fork allowed, second fork rejecte
     driver.magenta.dispatch({ type: "select-thread-effect", id: sourceId });
     await driver.wait(200);
     await visualOn(driver, "France is Paris", "vllllllllllllllF");
-    await pollUntil(() => {
-      if (
-        driver.magenta.chat.session.listDerived(sourceId, "fork").length !== 1
-      )
-        throw new Error("no fork");
-    });
-    await driver.nvim.call("nvim_command", ["stopinsert"]);
-    driver.magenta.dispatch({ type: "select-thread-effect", id: sourceId });
-    await driver.wait(200);
-    await visualOn(driver, "France is Paris", "vllllllllllllllF");
     await driver.wait(300);
     const kinds = driver.magenta.chat.session
       .listDerived(sourceId)
-      .map((d) => d.origin.kind)
-      .sort();
-    expect(kinds).toEqual(["fork", "reflect"]);
+      .map((d) => d.origin.kind);
+    expect(kinds).toEqual(["reflect"]);
   });
 });
 it("dd on a fork in the derived overview deletes it and clears the source label", async () => {

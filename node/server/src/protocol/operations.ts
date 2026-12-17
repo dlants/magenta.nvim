@@ -1,8 +1,8 @@
 import type { ApprovalId } from "../capabilities/sandbox-violation-handler.ts";
 import type {
   DerivedKind,
+  RequestedAnchor,
   ScriptInvocationId,
-  SelectionAnchor,
   ThreadId,
 } from "../chat-types.ts";
 import type { NativeMessageIdx } from "../providers/provider-types.ts";
@@ -20,7 +20,7 @@ export type Operation =
       type: "thread.derive";
       threadId: ThreadId;
       kind: DerivedKind;
-      anchor?: SelectionAnchor;
+      anchor?: RequestedAnchor;
     }
   | { type: "thread.delete"; threadId: ThreadId }
   | {

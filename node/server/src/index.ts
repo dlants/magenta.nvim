@@ -64,6 +64,7 @@ export {
   isSelectionAnchor,
   isThreadId,
   type MessageIdx,
+  type RequestedAnchor,
   type Role,
   type ScriptInvocationId,
   type SelectionAnchor,
