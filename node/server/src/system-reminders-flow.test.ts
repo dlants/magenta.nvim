@@ -26,9 +26,8 @@ function lastMessage(stream: MockStream): Anthropic.MessageParam {
 
 function reminders(message: Anthropic.MessageParam): TextBlockParam[] {
   if (typeof message.content === "string") return [];
-  return message.content.filter(
-    (c): c is TextBlockParam =>
-      c.type === "text" && c.text.includes("<system-reminder>"),
+  return message.content.flatMap((c) =>
+    c.type === "text" && c.text.includes("<system-reminder>") ? [c] : [],
   );
 }
 

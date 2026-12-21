@@ -209,11 +209,11 @@ require('magenta').setup({})
 require('magenta').setup({
   profiles = {
     {
-      name = "claude-sonnet-5",
+      name = "claude-sonnet-5-6",
       provider = "anthropic",
-      model = "claude-sonnet-5",
+      model = "claude-sonnet-5-6",
       fastModel = "claude-haiku-5-5",
-      thinkingModel = "claude-opus-4-8",
+      thinkingModel = "claude-opus-5-6",
       apiKeyEnvVar = "ANTHROPIC_API_KEY"
     }
   }

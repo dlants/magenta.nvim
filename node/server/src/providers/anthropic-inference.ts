@@ -174,7 +174,10 @@ export function isStreamOrderError(error: Error): boolean {
 
 /** This class only ever writes block arrays, never the bare-string `content`
  * form Anthropic's `MessageParam` also permits. */
-type NativeMessage = Omit<Anthropic.MessageParam, "content"> & {
+type NativeMessage = (
+  | Omit<Anthropic.Messages.UserMessageParam, "content">
+  | Omit<Anthropic.Messages.AssistantMessageParam, "content">
+) & {
   content: Anthropic.Messages.ContentBlockParam[];
 };
 

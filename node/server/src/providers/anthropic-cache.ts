@@ -62,6 +62,7 @@ export function withCacheControl(
 
       // Check if this block is eligible for caching
       if (
+        message.role !== "system" &&
         block &&
         typeof block !== "string" &&
         block.type !== "thinking" &&

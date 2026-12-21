@@ -148,6 +148,7 @@ export class MockStream {
             cache_read_input_tokens: null,
             cache_creation: null,
             inference_geo: null,
+            speed: null,
             server_tool_use: null,
             service_tier: null,
             output_tokens_details: null,

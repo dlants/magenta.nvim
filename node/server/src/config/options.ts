@@ -38,9 +38,9 @@ const DEFAULT_MODELS: Record<
   { model: string; fastModel?: string; thinkingModel?: string }
 > = {
   anthropic: {
-    model: "claude-sonnet-5",
+    model: "claude-sonnet-5-6",
     fastModel: "claude-haiku-5-5",
-    thinkingModel: "claude-opus-5",
+    thinkingModel: "claude-opus-5-6",
   },
   openai: {
     model: "gpt-5.4",
@@ -54,9 +54,9 @@ const DEFAULT_MODELS: Record<
     model: "llama3.1:8b",
   },
   copilot: {
-    model: "claude-sonnet-5",
+    model: "claude-sonnet-5-6",
     fastModel: "claude-haiku-5-5",
-    thinkingModel: "claude-opus-5",
+    thinkingModel: "claude-opus-5-6",
   },
   mock: {
     model: "mock",
@@ -793,29 +793,29 @@ function parseSandboxConfig(
 /** Used when neither options file configures profiles. */
 const DEFAULT_PROFILES: unknown[] = [
   {
-    name: "claude-sonnet-5",
+    name: "claude-sonnet-5-6",
     provider: "anthropic",
-    model: "claude-sonnet-5",
-    thinkingModel: "claude-opus-4-8",
+    model: "claude-sonnet-5-6",
+    thinkingModel: "claude-opus-5-6",
     apiKeyEnvVar: "ANTHROPIC_API_KEY",
     thinking: { enabled: true, effort: "medium" },
   },
   {
-    name: "claude-opus-4-8",
+    name: "claude-opus-5-6",
     provider: "anthropic",
-    model: "claude-opus-4-8",
+    model: "claude-opus-5-6",
     apiKeyEnvVar: "ANTHROPIC_API_KEY",
   },
   {
     name: "claude-max",
     provider: "anthropic",
-    model: "claude-opus-4-8",
+    model: "claude-opus-5-6",
     authType: "max",
   },
   {
     name: "claude-keychain",
     provider: "anthropic",
-    model: "claude-opus-4-8",
+    model: "claude-opus-5-6",
     authType: "keychain",
   },
   {

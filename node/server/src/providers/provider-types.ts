@@ -37,7 +37,8 @@ export type StopReason =
   | "content"
   | "refusal"
   | "model_context_window_exceeded"
-  | "stop_sequence";
+  | "stop_sequence"
+  | "schema_enforcement_failed";
 
 export type StreamStopReason = StopReason | "tool_use";
 
