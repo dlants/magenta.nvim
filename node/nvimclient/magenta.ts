@@ -701,6 +701,7 @@ export class Magenta {
       threadId: wanted,
       session: this.chat.session,
       label: (childId) => this.chat.getThreadDisplayName(childId),
+      tokens: (childId) => this.chat.formatThreadTokens(childId),
       onOpen: (childId) => {
         // Deferred: this runs inside the overview app's key handler, and
         // syncing disposes that app.

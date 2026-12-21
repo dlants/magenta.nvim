@@ -1115,6 +1115,13 @@ export class Chat {
     return this.collectSubtreeViolationViews(threadId, this.buildChildrenMap());
   }
 
+  /** Context-size estimate shown wherever a thread is summarized; "" until the thread has stopped once. */
+  formatThreadTokens(threadId: ThreadId): string {
+    const wrapper = this.wrapper(threadId);
+    if (wrapper?.state !== "initialized") return "";
+    const tokenCount = wrapper.thread.threadState.lastStopTokenCount;
+    return tokenCount > 0 ? formatTokenCount(tokenCount) : "";
+  }
   private formatThreadStatus(threadId: ThreadId): string {
     const summary = this.getThreadSummary(threadId);
 
@@ -1212,13 +1219,8 @@ export class Chat {
       ? ` (${options.childCount} subthreads)`
       : "";
 
-    let tokenSuffix = "";
-    if (threadWrapper?.state === "initialized") {
-      const tokenCount = threadWrapper.thread.threadState.lastStopTokenCount;
-      if (tokenCount > 0) {
-        tokenSuffix = ` [${formatTokenCount(tokenCount)}]`;
-      }
-    }
+    const tokens = this.formatThreadTokens(threadId);
+    const tokenSuffix = tokens ? ` [${tokens}]` : "";
 
     const content = d`${indent}${icon}${bell}${expandIndicator}${sandboxIndicator}${displayName}: ${status}${childCountSuffix}${tokenSuffix}`;
     const displayLine =

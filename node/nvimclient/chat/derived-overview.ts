@@ -72,11 +72,13 @@ function truncate(text: string, max: number): string {
 export function renderDerivedOverview({
   entries,
   label,
+  tokens,
   onOpen,
   onDelete,
 }: {
   entries: ReflectionTreeEntry[];
   label: (childId: ThreadId) => string;
+  tokens: (childId: ThreadId) => string;
   onOpen: (childId: ThreadId) => void;
   onDelete: (childId: ThreadId) => void;
 }): VDOMNode {
@@ -86,7 +88,7 @@ export function renderDerivedOverview({
   }
   return d`${header}${entries.map(({ threadId, origin, depth }) =>
     withBindings(
-      d`${"  ".repeat(depth)}> ${truncate(isSelectionAnchor(origin.anchor) ? origin.anchor.selectionText : "(whole thread)", 60)} — ${truncate(label(threadId), 40)}\n`,
+      d`${"  ".repeat(depth)}> ${truncate(isSelectionAnchor(origin.anchor) ? origin.anchor.selectionText : "(whole thread)", 60)} — ${truncate(label(threadId), 40)}${tokens(threadId) ? ` [${tokens(threadId)}]` : ""}\n`,
       {
         "<CR>": () => onOpen(threadId),
         dd: () => onDelete(threadId),
@@ -122,6 +124,7 @@ export class DerivedOverview {
     threadId,
     session,
     label,
+    tokens,
     onOpen,
     onDelete,
   }: {
@@ -129,6 +132,7 @@ export class DerivedOverview {
     threadId: ThreadId;
     session: SessionView;
     label: (childId: ThreadId) => string;
+    tokens: (childId: ThreadId) => string;
     onOpen: (childId: ThreadId) => void;
     onDelete: (childId: ThreadId) => void;
   }): Promise<DerivedOverview> {
@@ -149,6 +153,7 @@ export class DerivedOverview {
         renderDerivedOverview({
           entries: derivedTree(session, threadId),
           label,
+          tokens,
           onOpen,
           onDelete,
         }),

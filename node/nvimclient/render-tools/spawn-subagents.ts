@@ -189,6 +189,10 @@ function resolveAgentRowFromThread(
       assertUnreachable(summary.status);
   }
 
+  const tokens = chat.formatThreadTokens(threadId);
+  if (tokens) {
+    statusDetail = statusDetail ? `${statusDetail} [${tokens}]` : `[${tokens}]`;
+  }
   const pendingApprovals = renderPendingApprovals(
     chat.session,
     chat.server,
